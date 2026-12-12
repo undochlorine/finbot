@@ -16,32 +16,58 @@ The process registers these with Telegram `setMyCommands` on startup so clients 
 | `/help` | List commands (catalog-keyed; slash names stay English) |
 | `/language` | Re-offer the same language buttons. Persist `users.locale`. Command-menu descriptions stay English (`setMyCommands` is bot-wide). |
 | `/newbank` | Ask name → duplicate-name error immediately if taken (stay on name) → else ask “Count in total?” yes/no buttons (or type `yes`/`no` or the catalog Yes/No) → currency. Shortcut: `/newbank Travelling`. Names may contain spaces, so `/newbank Holiday yes` is a bank named `Holiday yes`, not a name plus include flag. The bank is inserted only after a valid code. `/cancel` on the currency step writes nothing and does not change `last_currency`. |
-| `/add` | Pick bank (buttons or arg) → amount in that bank’s currency. Adds to balance |
-| `/spend` | Same as add, subtracts (negative allowed) |
-| `/set` | Pick bank → amount in that bank’s currency. Sets absolute balance |
-| `/delete` | Pick bank → confirm button → delete bank |
-| `/bank` | Pick bank or arg → one card: `Name: $10.00 (in total)` or `Name: 10.00 UAH (not in total)` |
+| `/add` | Pick bank → currency → amount. Add does not skip the currency step when the bank has one currency. That step is how the next currency appears. A missing balance is created at the amount. |
+| `/spend` | Pick bank → currency → amount. One existing currency skips the currency step. Only currencies already on the bank are offered. A missing currency writes nothing (`"Travelling" has no PLN.`) and stays on the step. An existing row may go negative. |
+| `/set` | Pick bank → currency → amount. Does not skip the currency step when the bank has one currency. A missing balance is created at that amount, including a negative amount. |
+| `/delete` | Pick bank → confirm button → delete bank. Cascade removes its balances. |
+| `/bank` | Pick bank or arg → one card. The include flag is on the header. One bullet per balance, rank order, zeros included. A bank with no rows is the header only. |
 | `/toggle` | Pick bank → flip `include_in_total` → confirm new state |
-| `/banks` | Same card line per bank, included and excluded. No total block |
+| `/banks` | Same card per bank, included and excluded. No total block |
 | `/total` | One heading, then one amount per included currency. No conversion. No included banks → `$0.00` |
 | `/all` | Full list, then the `/total` block. Excluded banks stay in the list and stay out of the block |
 | `/cancel` | Clear the in-flight flow. Idle `/cancel` says nothing is pending. |
 | `/feedback` | Ask for text → forward to `ADMIN_TELEGRAM_ID` (user id + username + body) → thank the user. If admin id is unset, say unavailable. No inbox table. |
 | `/rename` | Pick bank (buttons or arg) → type the new name. Duplicate-name error stays on the name step. Recasing the same bank is allowed. Shortcut: `/rename Travelling`. If that full name is missing, `/rename Travelling Holiday` renames `Travelling` → `Holiday`. |
-| `/currency` | Pick bank → the same currency picker as `/newbank` → confirm when the code differs. Same code writes no operation and does not open confirm; it still sets `last_currency`. Shortcut: `/currency Travelling`. If that full name is missing, the first word is the bank and the rest is a code (`/currency Travelling UAH` skips the picker and confirms). A bad one-token code is the invalid-currency outcome, not a bank named `Travelling UAH`, when `Travelling` exists. Yes keeps the cents and writes one `currency` operation. No and `/cancel` write nothing. |
-| `/transfer` | Pick from-bank → to-bank (other banks) → amount in the source currency. Same currency only. Reject same bank / invalid amount. |
+| `/transfer` | From-bank → source currency → to-bank → amount → write. One source balance skips the currency step. The to-bank list omits the source. The destination currency is the source currency; a missing destination row is created. No quote and no extra confirm. Same bank is rejected. One bank in the account says to create another. |
 
-**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands. Cross-currency `/transfer` is `4.14`.
+**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands. Cross-currency `/transfer`, including two currencies in one bank, is [`4.14.3`](../steps/4.14.3-fx-transfer.md). `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
 
 **Empty state:** if the user has no banks, mutating/list commands say so and point to `/newbank`.
 
-**Shortcuts:** put details after the slash command instead of waiting for a prompt. Bank names may contain spaces. Examples: `/newbank Travelling`, `/add Travelling 100`, `/spend Gifts 12.50`, `/set Live 0`, `/bank Travelling`, `/delete Travelling`, `/rename Travelling`, `/rename Travelling Holiday` (only if `Travelling Holiday` is not itself a bank), `/currency Travelling`, `/currency Travelling UAH`. `/transfer Holiday Gifts 50` (exactly two names and an amount; otherwise the full remainder is the from-bank). Amount shortcuts take a number only (`$100` and `100 USD` are invalid amounts).
+**Shortcuts:** put details after the slash command instead of waiting for a prompt. Bank names may contain spaces. Lookup is case-insensitive. Examples: `/newbank Travelling`, `/add Travelling 100`, `/add Holiday Fund 100 PLN`, `/spend Gifts 12.50`, `/set Live 0`, `/bank Travelling`, `/delete Travelling`, `/rename Travelling`, `/rename Travelling Holiday` (only if `Travelling Holiday` is not itself a bank). `/transfer Holiday Gifts 50` is exactly two single-word names and an amount; otherwise the full remainder is the from-bank.
 
-Amount questions name the unit and still ask for a number: `How much should I add to "Travelling" ($)?`, `How much should I transfer from "A" to "B" ($)?` (source bank). `USD` is `$`, `EUR` is `€`, every other code is the code itself.
+Money shortcuts split on whitespace, after a full-text bank match wins (including a name that ends in a number):
+
+1. The full text is an existing bank → currency step, no amount yet.
+2. The last token is a currency, the token before it is an amount, and the rest is an existing bank → use that currency. Add and set create a missing balance. Spend of a missing currency is an outcome and writes nothing.
+3. The token before the last is an amount and the last token is not a currency (`100 BTC`) → invalid currency. No write.
+4. The last token is an amount and the rest is an existing bank → one balance uses that currency; several balances keep the bank and the amount and ask for the currency. A bank named `USD` still matches here, because the amount is the last token.
+5. Anything else is the unknown-bank outcome. An empty command stays the wizard.
+
+`/transfer A B 50` writes when the source has one balance, creating that currency on the destination when it is missing. Several source balances keep both banks and the amount and ask for the source currency. Amount shortcuts take a number only (`$100` and `100 USD` are invalid amounts when they are the amount token, not a trailing currency code).
+
+Amount questions name the unit and still ask for a number: `How much should I add to "Travelling" (PLN)?`, `How much should I transfer from "A" to "B" ($)?` (source currency). `USD` is `$`, `EUR` is `€`, every other code is the code itself. Success for add, spend, set, and transfer names the currency that changed (`FormatMoney`) and that currency’s balance after. It does not list the bank’s other balances.
 
 `/newbank` does **not** take a yes/no include flag or a currency on the same line. After the name is accepted, the bot asks whether the bank counts in the total, then asks for a currency. One row: `€`, `$`, `USDT` (`v1:ccy:EUR`, `v1:ccy:USD`, `v1:ccy:USDT`). If `last_currency` is a valid code outside those three, that code is a fourth button on the right. A typed code goes through `ParseCurrency`. Invalid text edits the prompt and stays on the step. No emoji on the currency prompt.
 
-**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:currency:<bankID>`, `v1:currency:yes:<bankID>`, `v1:currency:no:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:language:<code>`.
+Add and set currency buttons: one row of currencies already on that bank (display label, rank order), then the picker row (`€`, `$`, `USDT`, plus `last_currency` when it is outside those three) with any code already shown removed. Spend and transfer source buttons are only the balances on that bank. Buttons reuse `v1:ccy:CODE`.
+
+**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:language:<code>`. There is no `v1:currency:` callback.
+
+Card shape, catalogs `en`, `ru`, `uk`, `md`:
+
+```text
+Travelling (in total):
+• $240.00
+• 600.00 USDT
+```
+
+```text
+Gifts (not in total):
+• 8.00 MDL
+```
+
+`/newbank` shows the new zero line (`• $0.00`). `/total` and the `/all` total block keep the heading and one sum per currency. No conversion.
 
 ## Chat hygiene
 
@@ -52,7 +78,7 @@ The chat should read as a ledger: what the user asked for, and what changed. Wiz
 | Kind | Why |
 | --- | --- |
 | Slash commands (`/add`, `/add Travelling 100`, `/start`, `/help`, `/cancel`, …) | The user’s intent and timestamp. Shortcuts *are* the record. Deleting them feels like the bot eating the chat. |
-| Outcomes | Created / added / spent / set / deleted / delete-cancelled / toggled / renamed / currency changed / currency unchanged / bank card / `/banks` / `/total` / `/all` |
+| Outcomes | Created / added / spent / set / deleted / delete-cancelled / toggled / renamed / bank card / `/banks` / `/total` / `/all` / missing currency |
 | Terminal errors | No banks, unknown bank from a shortcut, something went wrong, feedback unavailable, nothing to cancel, flow expired |
 | The user’s `/feedback` body | The thanks line does not repeat it |
 | `/cancel` + `Canceled.` | Abort should stay visible |
@@ -61,7 +87,7 @@ The chat should read as a ledger: what the user asked for, and what changed. Wiz
 
 | Kind | Why |
 | --- | --- |
-| Bot prompts | Ask name / include / currency / which bank / amount / delete confirm / currency confirm / new name / feedback ask. Same message is edited as the step advances; success edits it into the outcome and strips buttons. The currency prompt has no emoji. |
+| Bot prompts | Ask name / include / currency / which bank / amount / delete confirm / new name / feedback ask. Same message is edited as the step advances; success edits it into the outcome and strips buttons. The currency prompt has no emoji. |
 | Typed answers in a flow | Bank name, amount, yes/no, currency code — already restated in the outcome |
 | Recovered validation prompts | Invalid amount/name, name taken: gone once the flow succeeds or is cancelled |
 | Replaced flow | Starting `/spend` while `/add` is pending deletes the add wizard. No extra `Canceled.` |
@@ -81,8 +107,7 @@ The chat should read as a ledger: what the user asked for, and what changed. Wiz
 - Very large amounts → reject if cents would overflow `int64`
 - User with zero banks asking `/total` → `$0.00`. `/banks`, `/all`, and `/bank` with no banks still use the `/newbank` empty-state hint.
 - `/rename`: unknown bank → error, offer `/banks`; name taken by **another** bank → stay on the name step; empty name → ask again; recasing the same bank succeeds. Slash args try the full remainder as the current name first; if missing, first word is the old name and the rest is the new name.
-- `/currency`: unknown bank → error, offer `/banks`. Same code: `"Travelling" already uses $.` and `last_currency` is set, with no operation. A different code confirms first (`"Travelling" is $100.00. It will show as 100.00 UAH. The number does not change. Confirm?`). No says the current label stays. Slash args follow the `/rename` split. Empty `/currency` is an empty-wizard command for compact.
-- `/transfer`: reject different currency, same bank, invalid amount (including zero); empty state same as `/add`; one bank → need another `/newbank`. Slash args: exactly `From To Amount` (two words + money) tries both banks; if a bank is missing, or the payload is not that shape, the full remainder is the from-name only.
+- `/transfer`: same bank, invalid amount (including zero), and a source currency the bank does not have write nothing. A missing destination currency is created and credited. Empty state same as `/add`; one bank → need another `/newbank`. Slash args: exactly `From To Amount` (two words + money) tries both banks; if a bank is missing, or the payload is not that shape, the full remainder is the from-name only. Several source balances ask for the source currency and do not write yet.
 
 Starting another flow command replaces the pending FSM. Read-only commands leave it in place. Plain text with no FSM stays silent. Expired callbacks (cache miss) ask to start over; stale callbacks (wrong in-flight flow) are ignored.
 
@@ -105,7 +130,7 @@ The FIFO only orders. `WithNotAsyncHandlers` alone is not the fix: it serializes
 | Pattern | Keep | Drop |
 | --- | --- | --- |
 | Consecutive identical **idempotent** slash text (`/help`, `/start`, `/banks`, `/total`, `/all`, `/bank <name>`) | first | the rest of the run |
-| Consecutive identical **empty wizard starts** (`/newbank`, `/add`, `/spend`, `/set`, `/delete`, `/toggle`, `/bank`, `/rename`, `/currency`, `/transfer`, `/feedback`, `/language`, `/cancel` with no args) | first | the rest of the run |
+| Consecutive identical **empty wizard starts** (`/newbank`, `/add`, `/spend`, `/set`, `/delete`, `/toggle`, `/bank`, `/rename`, `/transfer`, `/feedback`, `/language`, `/cancel` with no args) | first | the rest of the run |
 | Empty wizard start whose **next waiting slash** is also a flow-start (would replace per FSM polish) | the later flow-start | the empty one. **Do not** drop if the next item is `/cancel`, `/help`, `/start`, `/banks`, `/total`, `/all`, or a typed/callback update |
 | Consecutive identical `/newbank <same name>` | first | later copies (second would be name-taken) |
 | Consecutive identical `/delete <same name>` | first | later copies (second would be unknown bank) |
@@ -114,7 +139,7 @@ The FIFO only orders. `WithNotAsyncHandlers` alone is not the fix: it serializes
 
 Collapsed items are **not** answered with an extra “skipped” line. The user’s slash messages stay in chat (hygiene keeps them).
 
-Empty `/transfer` and empty `/currency` are empty-wizard commands for compact.
+Empty `/transfer` is an empty-wizard command for compact. `/currency` is not a command.
 
 ## Emojis
 

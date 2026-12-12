@@ -16,12 +16,12 @@ func TestViewCommandFlow(t *testing.T) {
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
 	holiday := domain.Bank{
-		ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD,
+		ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true,
 	}
 	gifts := domain.Bank{
-		ID: 8, UserID: userID, Name: "Gifts", Balance: 1250, IncludeInTotal: false, Currency: domain.CurrencyUSD,
+		ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 1250}}, IncludeInTotal: false,
 	}
-	usd := []domain.CurrencyTotal{{Currency: domain.CurrencyUSD, Amount: holiday.Balance}}
+	usd := []domain.CurrencyTotal{{Currency: domain.CurrencyUSD, Amount: 5000}}
 
 	tests := []struct {
 		name     string
@@ -86,17 +86,17 @@ func TestViewCommandFlow(t *testing.T) {
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				expectSendMessage(t, client, sent)
 			},
-			wantText: []string{text.BankCard("Holiday", "$50.00", true)},
+			wantText: []string{"Holiday (in total):\n• $50.00"},
 		},
 		{
 			name: "bank spaced name shortcut",
 			text: "/bank Holiday Fund",
 			setup: func(svc *mocks.MockService, _ *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
-				fund := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday Fund", Balance: 100, IncludeInTotal: false, Currency: domain.CurrencyUSD}
+				fund := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday Fund", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 100}}, IncludeInTotal: false}
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday Fund").Return(fund, nil)
 				expectSendMessage(t, client, sent)
 			},
-			wantText: []string{text.BankCard("Holiday Fund", "$1.00", false)},
+			wantText: []string{"Holiday Fund (not in total):\n• $1.00"},
 		},
 		{
 			name: "bank unknown",
@@ -114,7 +114,7 @@ func TestViewCommandFlow(t *testing.T) {
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				expectSendMessage(t, client, sent)
 			},
-			wantText: []string{text.BankCard("Holiday", "$50.00", true)},
+			wantText: []string{"Holiday (in total):\n• $50.00"},
 		},
 		{
 			name: "banks lists excluded separately from total flag",
@@ -124,8 +124,8 @@ func TestViewCommandFlow(t *testing.T) {
 				expectSendMessage(t, client, sent)
 			},
 			wantText: []string{
-				text.BankCard("Holiday", "$50.00", true),
-				text.BankCard("Gifts", "$12.50", false),
+				"Holiday (in total):\n• $50.00",
+				"Gifts (not in total):\n• $12.50",
 			},
 			notText: []string{text.Total([]string{"$50.00"}), text.Total([]string{"$62.50"})},
 		},
@@ -160,8 +160,8 @@ func TestViewCommandFlow(t *testing.T) {
 				expectSendMessage(t, client, sent)
 			},
 			wantText: []string{
-				text.BankCard("Holiday", "$50.00", true),
-				text.BankCard("Gifts", "$12.50", false),
+				"Holiday (in total):\n• $50.00",
+				"Gifts (not in total):\n• $12.50",
 				text.Total([]string{"$50.00"}),
 			},
 			notText: []string{text.Total([]string{"$62.50"}), "30.00"},
@@ -193,7 +193,7 @@ func TestBankPendingNameShowsCard(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -203,14 +203,14 @@ func TestBankPendingNameShowsCard(t *testing.T) {
 		expectSendMessage(t, client, &sent)
 	})
 	b.ProcessUpdate(ctx, commandUpdate("Holiday"))
-	require.Contains(t, sent, text.BankCard("Holiday", "$50.00", true))
+	require.Contains(t, sent, "Holiday (in total):\n• $50.00")
 }
 
 func TestBankCallbackShowsCard(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -221,7 +221,7 @@ func TestBankCallbackShowsCard(t *testing.T) {
 		expectSendMessage(t, client, &sent)
 	})
 	b.ProcessUpdate(ctx, callbackUpdate(callbackBankPrefix+"7"))
-	require.Contains(t, sent, text.BankCard("Holiday", "$50.00", true))
+	require.Contains(t, sent, "Holiday (in total):\n• $50.00")
 }
 
 func TestBankCardRendersCurrency(t *testing.T) {
@@ -233,18 +233,29 @@ func TestBankCardRendersCurrency(t *testing.T) {
 	}{
 		{
 			name: "usd",
-			bank: domain.Bank{Name: "Holiday", Balance: 1000, IncludeInTotal: true, Currency: domain.CurrencyUSD},
-			want: `Holiday: $10.00 (in total)`,
+			bank: domain.Bank{Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 1000}}, IncludeInTotal: true},
+			want: "Holiday (in total):\n• $10.00",
 		},
 		{
 			name: "uah",
-			bank: domain.Bank{Name: "Cash", Balance: 1000, IncludeInTotal: true, Currency: "UAH"},
-			want: `Cash: 10.00 UAH (in total)`,
+			bank: domain.Bank{Name: "Cash", Balances: []domain.Balance{{Currency: "UAH", Amount: 1000}}, IncludeInTotal: true},
+			want: "Cash (in total):\n• 10.00 UAH",
 		},
 		{
 			name: "negative usd",
-			bank: domain.Bank{Name: "Holiday", Balance: -100, IncludeInTotal: false, Currency: domain.CurrencyUSD},
-			want: `Holiday: -$1.00 (not in total)`,
+			bank: domain.Bank{Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: -100}}, IncludeInTotal: false},
+			want: "Holiday (not in total):\n• -$1.00",
+		},
+		{
+			name: "two balances and one include flag",
+			bank: domain.Bank{
+				Name: "Holiday", IncludeInTotal: true,
+				Balances: []domain.Balance{
+					{Currency: domain.CurrencyUSD, Amount: 24000},
+					{Currency: domain.CurrencyUSDT, Amount: 60000},
+				},
+			},
+			want: "Holiday (in total):\n• $240.00\n• 600.00 USDT",
 		},
 	}
 	for _, tt := range tests {

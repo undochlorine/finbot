@@ -44,11 +44,16 @@ type Service interface {
 		includeInTotal bool,
 		currency string,
 	) (domain.Bank, error)
-	ChangeCurrency(ctx context.Context, userID domain.UserID, bankID int64, currency string) (domain.Bank, error)
 	LastCurrency(ctx context.Context, userID domain.UserID) (string, error)
-	Add(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error)
-	Spend(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error)
-	Set(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error)
+	Add(
+		ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money,
+	) (domain.Bank, error)
+	Spend(
+		ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money,
+	) (domain.Bank, error)
+	Set(
+		ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money,
+	) (domain.Bank, error)
 	Delete(ctx context.Context, userID domain.UserID, bankID int64) error
 	Total(ctx context.Context, userID domain.UserID) ([]domain.CurrencyTotal, error)
 	All(ctx context.Context, userID domain.UserID) ([]domain.Bank, []domain.CurrencyTotal, error)
@@ -58,6 +63,7 @@ type Service interface {
 		ctx context.Context,
 		userID domain.UserID,
 		fromID, toID int64,
+		currency string,
 		amount domain.Money,
 	) (domain.Bank, domain.Bank, error)
 }

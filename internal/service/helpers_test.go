@@ -53,12 +53,33 @@ func sampleBank(user domain.UserID, id int64, name string, bal domain.Money, inc
 		ID:             id,
 		UserID:         user,
 		Name:           name,
-		Balance:        bal,
+		Balances:       []domain.Balance{{Currency: domain.CurrencyUSD, Amount: bal}},
 		IncludeInTotal: include,
-		Currency:       "USD",
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
+}
+
+func bareBank(user domain.UserID, id int64, name string, include bool) domain.Bank {
+	now := fixedNow()
+	return domain.Bank{
+		ID:             id,
+		UserID:         user,
+		Name:           name,
+		IncludeInTotal: include,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+}
+
+func withUSD(bank domain.Bank, amount domain.Money) domain.Bank {
+	bank.Balances = []domain.Balance{{Currency: domain.CurrencyUSD, Amount: amount}}
+	return bank
+}
+
+func usdAmount(bank domain.Bank) domain.Money {
+	amount, _ := bank.Amount(domain.CurrencyUSD)
+	return amount
 }
 
 func matchOp(
@@ -67,11 +88,12 @@ func matchOp(
 	amount domain.Money,
 	bankID int64,
 	after *domain.Money,
+	currency string,
 	meta string,
 	at time.Time,
 ) any {
 	return mock.MatchedBy(func(op domain.Operation) bool {
-		if op.UserID != user || op.Type != typ || op.Amount != amount || op.Meta != meta || !op.CreatedAt.Equal(at) {
+		if op.UserID != user || op.Type != typ || op.Amount != amount || op.Currency != currency || op.Meta != meta || !op.CreatedAt.Equal(at) {
 			return false
 		}
 		if op.BankID == nil || *op.BankID != bankID {

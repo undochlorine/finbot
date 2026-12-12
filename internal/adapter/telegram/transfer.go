@@ -16,7 +16,9 @@ func (st fsmState) withTransferFrom(bank domain.Bank) fsmState {
 	st.Step = stepTo
 	st.Name = bank.Name
 	st.BankID = bank.ID
-	st.Currency = bank.Currency
+	if len(bank.Balances) == 1 {
+		st.Currency = bank.Balances[0].Currency
+	}
 	st.ToName = ""
 	st.ToBankID = 0
 	return st
@@ -78,6 +80,8 @@ func (h *Bot) continueTransfer(
 	switch st.Step {
 	case stepBank:
 		h.progressTransfer(ctx, b, chatID, userID, st, raw)
+	case stepCurrency:
+		h.chooseTransferCurrency(ctx, b, chatID, userID, st, raw)
 	case stepTo:
 		h.applyTransferToName(ctx, b, chatID, userID, st, raw)
 	case stepAmount:
@@ -123,7 +127,7 @@ func (h *Bot) progressTransfer(
 	if !ok {
 		return
 	}
-	h.askTransferTo(ctx, b, chatID, userID, st, bank)
+	h.beginTransferFrom(ctx, b, chatID, userID, st, bank)
 }
 
 func (h *Bot) tryTransferTriple(
@@ -154,7 +158,14 @@ func (h *Bot) tryTransferTriple(
 	if errors.Is(err, domain.ErrBankNotFound) {
 		return false
 	}
-	h.applyTransfer(ctx, b, chatID, userID, st.withTransferFrom(fromBank).withTransferTo(toBank), amountRaw)
+	next := st.withTransferFrom(fromBank).withTransferTo(toBank)
+	next.Amount = amountRaw
+	if len(fromBank.Balances) == 1 {
+		next.Currency = fromBank.Balances[0].Currency
+		h.applyTransfer(ctx, b, chatID, userID, next, amountRaw)
+		return true
+	}
+	h.askTransferCurrency(ctx, b, chatID, userID, next, fromBank, false)
 	return true
 }
 
@@ -173,9 +184,83 @@ func (h *Bot) offerTransferFrom(
 	st.Step = stepBank
 	st.Name = ""
 	st.BankID = 0
+	st.Currency = ""
+	st.Amount = ""
 	st.ToName = ""
 	st.ToBankID = 0
 	h.prompt(ctx, b, chatID, userID, st, copyFrom(ctx).AskTransferFrom, idKeyboard(callbackTransferFromPrefix, banks))
+}
+
+func (h *Bot) beginTransferFrom(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	st fsmState,
+	from domain.Bank,
+) {
+	st.Name = from.Name
+	st.BankID = from.ID
+	if len(from.Balances) == 1 {
+		st.Currency = from.Balances[0].Currency
+		h.askTransferTo(ctx, b, chatID, userID, st, from)
+		return
+	}
+	st.Currency = ""
+	h.askTransferCurrency(ctx, b, chatID, userID, st, from, false)
+}
+
+func (h *Bot) askTransferCurrency(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	st fsmState,
+	from domain.Bank,
+	invalid bool,
+) {
+	st.Flow = domain.CommandTransfer
+	st.Step = stepCurrency
+	st.Name = from.Name
+	st.BankID = from.ID
+	msg := askCurrencyText(ctx, domain.CommandTransfer, from.Name)
+	if invalid {
+		msg = copyFrom(ctx).InvalidCurrency
+	}
+	h.prompt(ctx, b, chatID, userID, st, msg, balanceKeyboard(from, "", false))
+}
+
+func (h *Bot) chooseTransferCurrency(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	st fsmState,
+	raw string,
+) {
+	code, err := domain.ParseCurrency(raw)
+	if err != nil {
+		bank, ok := h.bankByID(ctx, b, chatID, userID, st.BankID)
+		if !ok {
+			return
+		}
+		h.askTransferCurrency(ctx, b, chatID, userID, st, bank, true)
+		return
+	}
+	bank, ok := h.bankByID(ctx, b, chatID, userID, st.BankID)
+	if !ok {
+		return
+	}
+	if _, found := bank.Amount(code); !found {
+		h.missingCurrency(ctx, b, chatID, userID, st, bank, code)
+		return
+	}
+	st.Currency = code
+	if st.ToBankID != 0 && st.Amount != "" {
+		h.applyTransfer(ctx, b, chatID, userID, st, st.Amount)
+		return
+	}
+	h.askTransferTo(ctx, b, chatID, userID, st, bank)
 }
 
 func (h *Bot) askTransferTo(
@@ -273,17 +358,19 @@ func (h *Bot) applyTransfer(
 		h.transferFailed(ctx, b, chatID, userID, st, domain.ErrInvalidAmount)
 		return
 	}
-	from, to, err := h.svc.Transfer(ctx, userID, st.BankID, st.ToBankID, amount)
+	from, to, err := h.svc.Transfer(ctx, userID, st.BankID, st.ToBankID, st.Currency, amount)
 	if err != nil {
 		h.transferFailed(ctx, b, chatID, userID, st, err)
 		return
 	}
+	fromAfter, _ := from.Amount(st.Currency)
+	toAfter, _ := to.Amount(st.Currency)
 	h.done(ctx, b, chatID, userID, st, copyFrom(ctx).Transferred(
 		from.Name,
 		to.Name,
-		domain.FormatMoney(amount, from.Currency),
-		domain.FormatMoney(from.Balance, from.Currency),
-		domain.FormatMoney(to.Balance, to.Currency),
+		domain.FormatMoney(amount, st.Currency),
+		domain.FormatMoney(fromAfter, st.Currency),
+		domain.FormatMoney(toAfter, st.Currency),
 	))
 }
 
@@ -305,8 +392,8 @@ func (h *Bot) transferFailed(
 		h.finishOrReply(ctx, b, chatID, userID, st, c.InvalidAmount)
 	case errors.Is(err, domain.ErrSameBank):
 		h.rejectTo(ctx, b, chatID, userID, st, c.SameBank)
-	case errors.Is(err, domain.ErrCurrencyMismatch):
-		h.rejectTo(ctx, b, chatID, userID, st, c.CurrencyMismatch)
+	case errors.Is(err, domain.ErrCurrencyNotInBank):
+		h.finishOrReply(ctx, b, chatID, userID, st, c.CurrencyNotInBank(st.Name, st.Currency))
 	case errors.Is(err, domain.ErrBankNotFound):
 		h.finishOrReply(ctx, b, chatID, userID, st, c.UnknownBank(st.Name))
 	default:
@@ -378,7 +465,7 @@ func (h *Bot) handleTransferCallback(ctx context.Context, b *bot.Bot, update *mo
 		if !ok {
 			return
 		}
-		h.askTransferTo(ctx, b, chatID, userID, st, bank)
+		h.beginTransferFrom(ctx, b, chatID, userID, st, bank)
 		return
 	}
 	bank, ok := h.bankByID(ctx, b, chatID, userID, toID)

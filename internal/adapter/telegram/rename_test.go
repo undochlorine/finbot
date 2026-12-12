@@ -15,7 +15,7 @@ func TestRenameCommandFlow(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 
 	tests := []struct {
 		name     string
@@ -73,7 +73,7 @@ func TestRenameCommandFlow(t *testing.T) {
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				svc.EXPECT().GetByName(anyCtx, userID, "Trips").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().Rename(anyCtx, userID, testBankID, "Trips").Return(
-					domain.Bank{ID: testBankID, Name: "Trips", Balance: 5000}, nil,
+					domain.Bank{ID: testBankID, Name: "Trips", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}, nil,
 				)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
@@ -88,7 +88,7 @@ func TestRenameCommandFlow(t *testing.T) {
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				svc.EXPECT().GetByName(anyCtx, userID, "Fund Extra").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().Rename(anyCtx, userID, testBankID, "Fund Extra").Return(
-					domain.Bank{ID: testBankID, Name: "Fund Extra", Balance: 5000}, nil,
+					domain.Bank{ID: testBankID, Name: "Fund Extra", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}, nil,
 				)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
@@ -191,14 +191,14 @@ func TestRenamePendingNewName(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
 		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, renameNameState(holiday)), true, nil)
 		svc.EXPECT().GetByName(anyCtx, userID, "Trips").Return(domain.Bank{}, domain.ErrBankNotFound)
 		svc.EXPECT().Rename(anyCtx, userID, testBankID, "Trips").Return(
-			domain.Bank{ID: testBankID, Name: "Trips", Balance: 5000}, nil,
+			domain.Bank{ID: testBankID, Name: "Trips", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}, nil,
 		)
 		cache.EXPECT().Delete(anyCtx, key).Return(nil)
 		expectSendMessage(t, client, &sent)
@@ -211,14 +211,14 @@ func TestRenamePendingRecase(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
 		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, renameNameState(holiday)), true, nil)
 		svc.EXPECT().GetByName(anyCtx, userID, "holiday").Return(holiday, nil)
 		svc.EXPECT().Rename(anyCtx, userID, testBankID, "holiday").Return(
-			domain.Bank{ID: testBankID, Name: "holiday", Balance: 5000}, nil,
+			domain.Bank{ID: testBankID, Name: "holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}, nil,
 		)
 		cache.EXPECT().Delete(anyCtx, key).Return(nil)
 		expectSendMessage(t, client, &sent)
@@ -283,7 +283,7 @@ func TestRenameHygieneEditsAndSweeps(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -296,7 +296,7 @@ func TestRenameHygieneEditsAndSweeps(t *testing.T) {
 		}), true, nil)
 		svc.EXPECT().GetByName(anyCtx, userID, "Trips").Return(domain.Bank{}, domain.ErrBankNotFound)
 		svc.EXPECT().Rename(anyCtx, userID, testBankID, "Trips").Return(
-			domain.Bank{ID: testBankID, Name: "Trips", Balance: 5000}, nil,
+			domain.Bank{ID: testBankID, Name: "Trips", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}, nil,
 		)
 		expectDeleteMessages(t, client)
 		expectEditMessage(t, client, &sent)

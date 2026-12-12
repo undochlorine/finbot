@@ -44,9 +44,6 @@ const (
 	callbackBankPrefix         = "v1:" + domain.CommandBank + ":"
 	callbackTogglePrefix       = "v1:" + domain.CommandToggle + ":"
 	callbackRenamePrefix       = "v1:" + domain.CommandRename + ":"
-	callbackCurrencyPrefix     = "v1:" + domain.CommandCurrency + ":"
-	callbackCurrencyYes        = callbackCurrencyPrefix + domain.Yes + ":"
-	callbackCurrencyNo         = callbackCurrencyPrefix + domain.No + ":"
 	callbackCCYPrefix          = "v1:ccy:"
 	callbackTransferPrefix     = "v1:" + domain.CommandTransfer + ":"
 	callbackTransferFromPrefix = callbackTransferPrefix + "from:"
@@ -61,6 +58,7 @@ type fsmState struct {
 	BankID   int64  `json:"bank_id,omitempty"`
 	Include  bool   `json:"include,omitempty"`
 	Currency string `json:"currency,omitempty"`
+	Amount   string `json:"amount,omitempty"`
 	ToName   string `json:"to_name,omitempty"`
 	ToBankID int64  `json:"to_bank_id,omitempty"`
 	PromptID int    `json:"prompt_id,omitempty"`

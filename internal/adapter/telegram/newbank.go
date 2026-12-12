@@ -146,9 +146,13 @@ func (h *Bot) createBankAndReply(
 		}
 		return
 	}
+	unit := domain.CurrencyUSD
+	if len(bank.Balances) > 0 {
+		unit = bank.Balances[0].Currency
+	}
 	h.done(ctx, b, chatID, userID, st, copyFrom(ctx).BankCreated(
 		bank.Name,
-		domain.CurrencyUnit(bank.Currency),
+		domain.CurrencyUnit(unit),
 		bank.IncludeInTotal,
-	))
+	)+"\n"+bankCard(ctx, bank))
 }

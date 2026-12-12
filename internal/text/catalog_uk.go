@@ -20,7 +20,6 @@ var uk = Catalog{
 /bank - показати один банк
 /toggle - враховувати або не враховувати банк у підсумку
 /rename - перейменувати банк
-/currency - змінити валюту банку
 /transfer - переказати гроші між банками
 /banks - список усіх банків
 /total - сума банків, які входять до підсумку
@@ -36,7 +35,6 @@ var uk = Catalog{
 Показати один банк: /bank Holiday.
 Враховувати або не враховувати банк у підсумку: /toggle Holiday.
 Перейменувати банк: /rename Holiday або /rename Holiday Trips.
-Змінити валюту банку: /currency Holiday або /currency Holiday UAH.
 Переказати між банками: /transfer Holiday Gifts 50.`,
 
 	NewBankAskName:      "Як назвати цей банк?",
@@ -58,41 +56,41 @@ var uk = Catalog{
 	NeedTwoBanks:        "Для переказу потрібно щонайменше два банки. Створіть ще один командою /newbank.",
 	AskTransferFrom:     "З якого банку переказати?",
 	SameBank:            "Виберіть інший банк для переказу.",
-	CurrencyMismatch:    "У цих банків різні валюти. Переказувати можна лише в одній валюті.",
 	AskCurrency: `Оберіть валюту.
 Для іншої надішліть її код, наприклад UAH.`,
 	InvalidCurrency: "Це не валюта, яку я можу використати. Оберіть кнопку " +
 		"або надішліть трилітерний код ISO, наприклад UAH. USDT теж підходить.",
 
-	BankCreatedIncluded:   `✅ Створено банк «%s» у %s. Він враховується в підсумку.`,
-	BankCreatedExcluded:   `✅ Створено банк «%s» у %s. Він не враховується в підсумку.`,
-	BankNameTakenFmt:      `У вас уже є банк із назвою «%s». Виберіть іншу назву.`,
-	UnknownBankFmt:        `Я не знаю банк із назвою «%s». Надішліть /banks, щоб побачити список.`,
-	AskAddAmountFmt:       `Скільки додати до «%s» (%s)?`,
-	AskSpendAmountFmt:     `Скільки списати з «%s» (%s)?`,
-	AskSetAmountFmt:       `Який баланс встановити для «%s» (%s)?`,
-	AddedFmt:              `💸 Додано %s до «%s». Баланс: %s.`,
-	SpentFmt:              `💸 Списано %s з «%s». Баланс: %s.`,
-	SetToFmt:              `✅ Банк «%s» встановлено на %s.`,
-	AskDeleteConfirmFmt:   `Видалити «%s»? Це не можна скасувати.`,
-	BankDeletedFmt:        `🗑️ Банк «%s» видалено.`,
-	BankCardIncludedFmt:   `%s: %s (у підсумку)`,
-	BankCardExcludedFmt:   `%s: %s (не в підсумку)`,
-	TotalFmt:              `Підсумок:`,
-	ToggledIncludedFmt:    `✅ «%s» тепер враховується в підсумку. Баланс: %s.`,
-	ToggledExcludedFmt:    `✅ «%s» тепер не враховується в підсумку. Баланс: %s.`,
-	AskRenameNameFmt:      `Як назвати «%s»?`,
-	BankRenamedFmt:        `✏️ Банк «%s» перейменовано на «%s».`,
-	AskTransferToFmt:      `Переказати з «%s» до якого банку?`,
-	AskTransferAmountFmt:  `Скільки переказати з «%s» до «%s» (%s)?`,
-	TransferredFmt:        "💸 Переказано %s з «%s» до «%s».\n%s: %s.\n%s: %s.",
-	CurrencyAlreadyFmt:    `«%s» уже використовує %s.`,
-	AskCurrencyConfirmFmt: `«%s» — %s. Буде показано як %s. Число не зміниться. Підтвердити?`,
-	CurrencyKeptFmt:       `Гаразд, валюта лишається %s.`,
-	CurrencyChangedFmt:    `✅ «%s» тепер використовує %s. Баланс: %s.`,
-	LanguageSetFmt:        "Мову змінено на %s.",
-	LanguageNameEN:        "англійську",
-	LanguageNameRU:        "російську",
-	LanguageNameUK:        "українську",
-	LanguageNameMD:        "молдавську",
+	BankCreatedIncluded:    `✅ Створено банк «%s» у %s. Він враховується в підсумку.`,
+	BankCreatedExcluded:    `✅ Створено банк «%s» у %s. Він не враховується в підсумку.`,
+	BankNameTakenFmt:       `У вас уже є банк із назвою «%s». Виберіть іншу назву.`,
+	UnknownBankFmt:         `Я не знаю банк із назвою «%s». Надішліть /banks, щоб побачити список.`,
+	AskAddCurrencyFmt:      "Яку валюту додати до «%s»?\nДля іншої надішліть її код, наприклад UAH.",
+	AskSpendCurrencyFmt:    `Яку валюту списати з «%s»?`,
+	AskSetCurrencyFmt:      "Яку валюту встановити в «%s»?\nДля іншої надішліть її код, наприклад UAH.",
+	AskTransferCurrencyFmt: `Яку валюту переказати з «%s»?`,
+	CurrencyNotInBankFmt:   `У «%s» немає %s.`,
+	AskAddAmountFmt:        `Скільки додати до «%s» (%s)?`,
+	AskSpendAmountFmt:      `Скільки списати з «%s» (%s)?`,
+	AskSetAmountFmt:        `Який баланс встановити для «%s» (%s)?`,
+	AddedFmt:               `💸 Додано %s до «%s». Баланс: %s.`,
+	SpentFmt:               `💸 Списано %s з «%s». Баланс: %s.`,
+	SetToFmt:               `✅ Банк «%s» встановлено на %s.`,
+	AskDeleteConfirmFmt:    `Видалити «%s»? Це не можна скасувати.`,
+	BankDeletedFmt:         `🗑️ Банк «%s» видалено.`,
+	BankHeaderIncludedFmt:  `%s (у підсумку):`,
+	BankHeaderExcludedFmt:  `%s (не в підсумку):`,
+	TotalFmt:               `Підсумок:`,
+	ToggledIncludedFmt:     `✅ «%s» тепер враховується в підсумку. Баланс: %s.`,
+	ToggledExcludedFmt:     `✅ «%s» тепер не враховується в підсумку. Баланс: %s.`,
+	AskRenameNameFmt:       `Як назвати «%s»?`,
+	BankRenamedFmt:         `✏️ Банк «%s» перейменовано на «%s».`,
+	AskTransferToFmt:       `Переказати з «%s» до якого банку?`,
+	AskTransferAmountFmt:   `Скільки переказати з «%s» до «%s» (%s)?`,
+	TransferredFmt:         "💸 Переказано %s з «%s» до «%s».\n%s: %s.\n%s: %s.",
+	LanguageSetFmt:         "Мову змінено на %s.",
+	LanguageNameEN:         "англійську",
+	LanguageNameRU:         "російську",
+	LanguageNameUK:         "українську",
+	LanguageNameMD:         "молдавську",
 }

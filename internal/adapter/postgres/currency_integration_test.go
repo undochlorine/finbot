@@ -47,20 +47,15 @@ func TestCurrencyModel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("insert bank: %v", err)
 	}
-	var currency string
-	err = db.QueryRowContext(ctx, `SELECT currency FROM banks WHERE user_id = $1`, 1).Scan(&currency)
+	var columns int
+	err = db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM information_schema.columns
+		WHERE table_name = 'banks' AND column_name IN ('currency', 'balance_cents')`).Scan(&columns)
 	if err != nil {
-		t.Fatalf("currency: %v", err)
+		t.Fatalf("columns: %v", err)
 	}
-	if currency != domain.CurrencyUSD {
-		t.Fatalf("omitted currency = %q, want USD", currency)
-	}
-
-	_, err = db.ExecContext(ctx, `
-		INSERT INTO banks (user_id, name, name_normalized, include_in_total, currency, created_at, updated_at)
-		VALUES ($1, 'Nope', 'nope', TRUE, NULL, $2, $2)`, 1, now)
-	if err == nil {
-		t.Fatal("NULL currency inserted")
+	if columns != 0 {
+		t.Fatalf("banks still has currency or balance_cents (%d)", columns)
 	}
 }
 

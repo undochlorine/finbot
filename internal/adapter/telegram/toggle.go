@@ -81,7 +81,7 @@ func (h *Bot) toggleAndReply(
 		return
 	}
 	h.done(ctx, b, chatID, userID, st, copyFrom(ctx).Toggled(
-		bank.Name, domain.FormatMoney(bank.Balance, bank.Currency), bank.IncludeInTotal,
+		bank.Name, formatBalanceList(bank), bank.IncludeInTotal,
 	))
 }
 

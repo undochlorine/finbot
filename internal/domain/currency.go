@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 
 	"golang.org/x/text/currency"
@@ -38,6 +39,39 @@ func FormatMoney(m Money, code string) string {
 		return withSymbol(amount, "€")
 	default:
 		return amount + " " + code
+	}
+}
+
+func CompareCurrency(a, b string) int {
+	if rank := currencyRank(a) - currencyRank(b); rank != 0 {
+		return rank
+	}
+	return strings.Compare(a, b)
+}
+
+func SortBalances(balances []Balance) {
+	slices.SortFunc(balances, func(a, b Balance) int {
+		return CompareCurrency(a.Currency, b.Currency)
+	})
+}
+
+const (
+	currencyRankUSD = iota
+	currencyRankEUR
+	currencyRankUSDT
+	currencyRankOther
+)
+
+func currencyRank(code string) int {
+	switch code {
+	case CurrencyUSD:
+		return currencyRankUSD
+	case CurrencyEUR:
+		return currencyRankEUR
+	case CurrencyUSDT:
+		return currencyRankUSDT
+	default:
+		return currencyRankOther
 	}
 }
 

@@ -32,12 +32,13 @@ func TestCreateBank(t *testing.T) {
 			include:  true,
 			currency: "usd",
 			setup: func(banks *mocks.MockBankRepository, users *mocks.MockUserRepository, clock *mocks.MockClock) {
-				in := sampleBank(userA, 0, "Holiday", 0, true)
-				out := in
-				out.ID = 1
+				in := bareBank(userA, 0, "Holiday", true)
+				created := bareBank(userA, 1, "Holiday", true)
+				out := sampleBank(userA, 1, "Holiday", 0, true)
 				banks.EXPECT().GetByName(ctx, userA, "Holiday").Return(domain.Bank{}, domain.ErrBankNotFound)
 				clock.EXPECT().Now().Return(now)
-				banks.EXPECT().Create(ctx, userA, in).Return(out, nil)
+				banks.EXPECT().Create(ctx, userA, in).Return(created, nil)
+				banks.EXPECT().UpsertBalance(ctx, userA, int64(1), domain.CurrencyUSD, domain.Money(0), now).Return(out, nil)
 				users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
 			},
 			want: sampleBank(userA, 1, "Holiday", 0, true),
@@ -48,18 +49,19 @@ func TestCreateBank(t *testing.T) {
 			include:  false,
 			currency: domain.CurrencyEUR,
 			setup: func(banks *mocks.MockBankRepository, users *mocks.MockUserRepository, clock *mocks.MockClock) {
-				in := sampleBank(userA, 0, "Подарки", 0, false)
-				in.Currency = domain.CurrencyEUR
-				out := in
-				out.ID = 1
+				in := bareBank(userA, 0, "Подарки", false)
+				created := bareBank(userA, 1, "Подарки", false)
+				out := sampleBank(userA, 1, "Подарки", 0, false)
+				out.Balances = []domain.Balance{{Currency: domain.CurrencyEUR, Amount: 0}}
 				banks.EXPECT().GetByName(ctx, userA, "Подарки").Return(domain.Bank{}, domain.ErrBankNotFound)
 				clock.EXPECT().Now().Return(now)
-				banks.EXPECT().Create(ctx, userA, in).Return(out, nil)
+				banks.EXPECT().Create(ctx, userA, in).Return(created, nil)
+				banks.EXPECT().UpsertBalance(ctx, userA, int64(1), domain.CurrencyEUR, domain.Money(0), now).Return(out, nil)
 				users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyEUR, now).Return(nil)
 			},
 			want: func() domain.Bank {
 				bank := sampleBank(userA, 1, "Подарки", 0, false)
-				bank.Currency = domain.CurrencyEUR
+				bank.Balances = []domain.Balance{{Currency: domain.CurrencyEUR, Amount: 0}}
 				return bank
 			}(),
 		},
@@ -143,109 +145,91 @@ func TestCreateBankUsesArgumentNotConfig(t *testing.T) {
 	clock := mocks.NewMockClock(t)
 	svc := New(banks, users, mocks.NewMockOperationRepository(t), passthroughTx(t), clock, testCfg(time.Hour, "EUR"))
 
-	in := sampleBank(userA, 0, "Holiday", 0, true)
-	in.Currency = "UAH"
-	out := in
-	out.ID = 1
+	in := bareBank(userA, 0, "Holiday", true)
+	created := bareBank(userA, 1, "Holiday", true)
+	out := sampleBank(userA, 1, "Holiday", 0, true)
+	out.Balances = []domain.Balance{{Currency: "UAH", Amount: 0}}
 	banks.EXPECT().GetByName(ctx, userA, "Holiday").Return(domain.Bank{}, domain.ErrBankNotFound)
 	clock.EXPECT().Now().Return(now)
-	banks.EXPECT().Create(ctx, userA, in).Return(out, nil)
+	banks.EXPECT().Create(ctx, userA, in).Return(created, nil)
+	banks.EXPECT().UpsertBalance(ctx, userA, int64(1), "UAH", domain.Money(0), now).Return(out, nil)
 	users.EXPECT().SetLastCurrency(ctx, userA, "UAH", now).Return(nil)
 
 	got, err := svc.CreateBank(ctx, userA, "Holiday", true, "uah")
 	require.NoError(t, err)
-	require.Equal(t, "UAH", got.Currency)
+	amount, ok := got.Amount("UAH")
+	require.True(t, ok)
+	require.Equal(t, domain.Money(0), amount)
 }
 
-func TestChangeCurrency(t *testing.T) {
+func TestMultiCurrencyBalances(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
-	holiday := sampleBank(userA, 1, "Holiday", 10000, true)
+	usd := sampleBank(userA, 1, "Holiday", 10000, true)
 
-	tests := []struct {
-		name     string
-		user     domain.UserID
-		code     string
-		setup    func(*mocks.MockBankRepository, *mocks.MockUserRepository, *mocks.MockOperationRepository, *mocks.MockClock)
-		want     string
-		wantBal  domain.Money
-		wantErr  error
-		noAppend bool
-	}{
-		{
-			name: "usd to uah keeps cents and writes the change",
-			user: userA,
-			code: "uah",
-			setup: func(banks *mocks.MockBankRepository, users *mocks.MockUserRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock) {
-				banks.EXPECT().GetByID(ctx, userA, holiday.ID).Return(holiday, nil)
-				clock.EXPECT().Now().Return(now)
-				updated := holiday
-				updated.Currency = "UAH"
-				updated.UpdatedAt = now
-				banks.EXPECT().Update(ctx, userA, updated).Return(updated, nil)
-				users.EXPECT().SetLastCurrency(ctx, userA, "UAH", now).Return(nil)
-				after := holiday.Balance
-				ops.EXPECT().Append(ctx, matchOp(
-					userA, domain.OperationCurrency, holiday.Balance, holiday.ID, &after, "USD -> UAH", now,
-				)).Return(nil)
-			},
-			want:    "UAH",
-			wantBal: holiday.Balance,
-		},
-		{
-			name: "same code writes nothing and still sets last currency",
-			user: userA,
-			code: domain.CurrencyUSD,
-			setup: func(banks *mocks.MockBankRepository, users *mocks.MockUserRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock) {
-				banks.EXPECT().GetByID(ctx, userA, holiday.ID).Return(holiday, nil)
-				clock.EXPECT().Now().Return(now)
-				users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
-			},
-			want:     domain.CurrencyUSD,
-			wantBal:  holiday.Balance,
-			noAppend: true,
-		},
-		{
-			name: "other users bank is not visible",
-			user: userB,
-			code: "UAH",
-			setup: func(banks *mocks.MockBankRepository, users *mocks.MockUserRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock) {
-				banks.EXPECT().GetByID(ctx, userB, holiday.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
-			},
-			wantErr:  domain.ErrBankNotFound,
-			noAppend: true,
-		},
-		{
-			name:     "invalid code",
-			user:     userA,
-			code:     "BTC",
-			wantErr:  domain.ErrInvalidCurrency,
-			noAppend: true,
-		},
-	}
+	t.Run("add creates PLN beside USD", func(t *testing.T) {
+		svc, banks, ops, clock, users := newBankSvc(t)
+		updated := usd
+		updated.Balances = []domain.Balance{
+			{Currency: domain.CurrencyUSD, Amount: 10000},
+			{Currency: "PLN", Amount: 2500},
+		}
+		updated.UpdatedAt = now
+		banks.EXPECT().GetByID(ctx, userA, usd.ID).Return(usd, nil)
+		clock.EXPECT().Now().Return(now)
+		banks.EXPECT().UpsertBalance(ctx, userA, usd.ID, "PLN", domain.Money(2500), now).Return(updated, nil)
+		users.EXPECT().SetLastCurrency(ctx, userA, "PLN", now).Return(nil)
+		after := domain.Money(2500)
+		ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationAdd, 2500, usd.ID, &after, "PLN", usd.Name, now)).Return(nil)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			svc, banks, ops, clock, users := newBankSvc(t)
-			if tt.setup != nil {
-				tt.setup(banks, users, ops, clock)
-			}
-			got, err := svc.ChangeCurrency(ctx, tt.user, holiday.ID, tt.code)
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-				require.True(t, ops.AssertNotCalled(t, "Append"))
-				require.True(t, banks.AssertNotCalled(t, "Update"))
-				return
-			}
-			require.NoError(t, err)
-			require.Equal(t, tt.want, got.Currency)
-			require.Equal(t, tt.wantBal, got.Balance)
-			if tt.noAppend {
-				require.True(t, ops.AssertNotCalled(t, "Append"))
-				require.True(t, banks.AssertNotCalled(t, "Update"))
-			}
-		})
-	}
+		got, err := svc.Add(ctx, userA, usd.ID, "pln", 2500)
+		require.NoError(t, err)
+		require.Equal(t, updated.Balances, got.Balances)
+	})
+
+	t.Run("spend of missing PLN leaves no row", func(t *testing.T) {
+		svc, banks, ops, _, users := newBankSvc(t)
+		banks.EXPECT().GetByID(ctx, userA, usd.ID).Return(usd, nil)
+
+		_, err := svc.Spend(ctx, userA, usd.ID, "PLN", 100)
+		require.ErrorIs(t, err, domain.ErrCurrencyNotInBank)
+		require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
+		require.True(t, ops.AssertNotCalled(t, "Append"))
+		require.True(t, users.AssertNotCalled(t, "SetLastCurrency"))
+	})
+
+	t.Run("set creates a missing currency including a negative amount", func(t *testing.T) {
+		svc, banks, ops, clock, users := newBankSvc(t)
+		updated := usd
+		updated.Balances = []domain.Balance{
+			{Currency: domain.CurrencyUSD, Amount: 10000},
+			{Currency: "PLN", Amount: -500},
+		}
+		updated.UpdatedAt = now
+		banks.EXPECT().GetByID(ctx, userA, usd.ID).Return(usd, nil)
+		clock.EXPECT().Now().Return(now)
+		banks.EXPECT().UpsertBalance(ctx, userA, usd.ID, "PLN", domain.Money(-500), now).Return(updated, nil)
+		users.EXPECT().SetLastCurrency(ctx, userA, "PLN", now).Return(nil)
+		after := domain.Money(-500)
+		ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationSet, -500, usd.ID, &after, "PLN", usd.Name, now)).Return(nil)
+
+		got, err := svc.Set(ctx, userA, usd.ID, "PLN", -500)
+		require.NoError(t, err)
+		amount, ok := got.Amount("PLN")
+		require.True(t, ok)
+		require.Equal(t, domain.Money(-500), amount)
+		require.Equal(t, domain.Money(10000), usdAmount(got))
+	})
+
+	t.Run("another user's bank is unchanged", func(t *testing.T) {
+		svc, banks, ops, _, _ := newBankSvc(t)
+		banks.EXPECT().GetByID(ctx, userB, usd.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
+
+		_, err := svc.Add(ctx, userB, usd.ID, domain.CurrencyUSD, 1)
+		require.ErrorIs(t, err, domain.ErrBankNotFound)
+		require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
+		require.True(t, ops.AssertNotCalled(t, "Append"))
+	})
 }
 
 func TestAddSpendSet(t *testing.T) {
@@ -278,7 +262,7 @@ func TestAddSpendSet(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, banks, ops, clock, _ := newBankSvc(t)
+			svc, banks, ops, clock, users := newBankSvc(t)
 			start := sampleBank(userA, 1, "Live", tt.start, true)
 			id := start.ID
 			if !tt.noIO {
@@ -291,24 +275,26 @@ func TestAddSpendSet(t *testing.T) {
 				default:
 					banks.EXPECT().GetByID(ctx, userA, id).Return(start, nil)
 					clock.EXPECT().Now().Return(now)
-					updated := start
-					updated.Balance = tt.want
+					updated := withUSD(start, tt.want)
 					updated.UpdatedAt = now
-					banks.EXPECT().Update(ctx, userA, updated).Return(updated, nil)
+					banks.EXPECT().UpsertBalance(ctx, userA, id, domain.CurrencyUSD, tt.want, now).Return(updated, nil)
+					users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
 					after := tt.want
-					ops.EXPECT().Append(ctx, matchOp(userA, moneyOpType(tt.op), tt.amount, id, &after, start.Name, now)).Return(nil)
+					ops.EXPECT().Append(ctx, matchOp(
+						userA, moneyOpType(tt.op), tt.amount, id, &after, domain.CurrencyUSD, start.Name, now,
+					)).Return(nil)
 				}
 			}
 
-			got, err := applyMoneyOp(ctx, svc, userA, id, tt.op, tt.amount)
+			got, err := applyMoneyOp(ctx, svc, userA, id, tt.op, domain.CurrencyUSD, tt.amount)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
-				require.True(t, banks.AssertNotCalled(t, "Update"))
+				require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
 				require.True(t, ops.AssertNotCalled(t, "Append"))
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, tt.want, got.Balance)
+			require.Equal(t, tt.want, usdAmount(got))
 		})
 	}
 }
@@ -322,7 +308,7 @@ func TestDelete(t *testing.T) {
 		svc, banks, ops, clock, _ := newBankSvc(t)
 		banks.EXPECT().GetByID(ctx, userA, bank.ID).Return(bank, nil)
 		clock.EXPECT().Now().Return(now)
-		ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationDelete, bank.Balance, bank.ID, nil, bank.Name, now)).Return(nil)
+		ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationDelete, 0, bank.ID, nil, "", bank.Name, now)).Return(nil)
 		banks.EXPECT().Delete(ctx, userA, bank.ID).Return(nil)
 
 		require.NoError(t, svc.Delete(ctx, userA, bank.ID))
@@ -367,7 +353,7 @@ func TestTotalToggleAndEmptyList(t *testing.T) {
 	t.Run("excluded omitted from total", func(t *testing.T) {
 		svc, banks, _, _, _ := newBankSvc(t)
 		list := []domain.Bank{included, excluded}
-		includedOnly := []domain.CurrencyTotal{{Currency: included.Currency, Amount: included.Balance}}
+		includedOnly := []domain.CurrencyTotal{{Currency: domain.CurrencyUSD, Amount: usdAmount(included)}}
 		banks.EXPECT().List(ctx, userA).Return(list, nil)
 		banks.EXPECT().TotalIncluded(ctx, userA).Return(includedOnly, nil)
 
@@ -398,7 +384,7 @@ func TestTotalToggleAndEmptyList(t *testing.T) {
 		got, err := svc.Toggle(ctx, userA, excluded.ID)
 		require.NoError(t, err)
 		require.True(t, got.IncludeInTotal)
-		require.Equal(t, excluded.Balance, got.Balance)
+		require.Equal(t, usdAmount(excluded), usdAmount(got))
 		require.True(t, ops.AssertNotCalled(t, "Append"))
 	})
 
@@ -414,7 +400,7 @@ func TestTotalToggleAndEmptyList(t *testing.T) {
 		got, err := svc.Toggle(ctx, userA, included.ID)
 		require.NoError(t, err)
 		require.False(t, got.IncludeInTotal)
-		require.Equal(t, included.Balance, got.Balance)
+		require.Equal(t, usdAmount(included), usdAmount(got))
 		require.True(t, ops.AssertNotCalled(t, "Append"))
 	})
 }
@@ -445,8 +431,7 @@ func TestRename(t *testing.T) {
 				updated.Name = "Trips"
 				updated.UpdatedAt = now
 				banks.EXPECT().Update(ctx, userA, updated).Return(updated, nil)
-				after := holiday.Balance
-				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationRename, 0, holiday.ID, &after, "Holiday -> Trips", now)).Return(nil)
+				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationRename, 0, holiday.ID, nil, "", "Holiday -> Trips", now)).Return(nil)
 			},
 			want: "Trips",
 		},
@@ -462,8 +447,7 @@ func TestRename(t *testing.T) {
 				updated.Name = "holiday"
 				updated.UpdatedAt = now
 				banks.EXPECT().Update(ctx, userA, updated).Return(updated, nil)
-				after := holiday.Balance
-				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationRename, 0, holiday.ID, &after, "Holiday -> holiday", now)).Return(nil)
+				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationRename, 0, holiday.ID, nil, "", "Holiday -> holiday", now)).Return(nil)
 			},
 			want: "holiday",
 		},
@@ -516,7 +500,7 @@ func TestRename(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got.Name)
-			require.Equal(t, holiday.Balance, got.Balance)
+			require.Equal(t, usdAmount(holiday), usdAmount(got))
 		})
 	}
 }
@@ -526,140 +510,174 @@ func TestTransfer(t *testing.T) {
 	now := fixedNow()
 	from := sampleBank(userA, 1, "Holiday", 10000, true)
 	to := sampleBank(userA, 2, "Gifts", 2500, false)
-	eur := from
-	eur.Currency = "EUR"
+	eurOnly := to
+	eurOnly.Balances = []domain.Balance{{Currency: domain.CurrencyEUR, Amount: 2500}}
 
 	tests := []struct {
 		name     string
 		fromID   int64
 		toID     int64
+		currency string
 		amount   domain.Money
-		setup    func(*mocks.MockBankRepository, *mocks.MockOperationRepository, *mocks.MockClock)
+		setup    func(*mocks.MockBankRepository, *mocks.MockOperationRepository, *mocks.MockClock, *mocks.MockUserRepository)
 		wantFrom domain.Money
 		wantTo   domain.Money
 		wantErr  error
 	}{
 		{
-			name:   "moves money and writes one transfer row",
-			fromID: from.ID,
-			toID:   to.ID,
-			amount: 2500,
-			setup: func(banks *mocks.MockBankRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock) {
+			name:     "moves money and writes one transfer row",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   2500,
+			setup: func(banks *mocks.MockBankRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock, users *mocks.MockUserRepository) {
 				banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
-				clock.EXPECT().Now().Return(now).Times(2)
-				debited := from
-				debited.Balance = 7500
+				clock.EXPECT().Now().Return(now)
+				debited := withUSD(from, 7500)
 				debited.UpdatedAt = now
-				credited := to
-				credited.Balance = 5000
+				credited := withUSD(to, 5000)
 				credited.UpdatedAt = now
-				banks.EXPECT().Update(ctx, userA, debited).Return(debited, nil)
-				banks.EXPECT().Update(ctx, userA, credited).Return(credited, nil)
+				banks.EXPECT().UpsertBalance(ctx, userA, from.ID, domain.CurrencyUSD, domain.Money(7500), now).Return(debited, nil)
+				banks.EXPECT().UpsertBalance(ctx, userA, to.ID, domain.CurrencyUSD, domain.Money(5000), now).Return(credited, nil)
+				users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
 				after := domain.Money(7500)
-				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 2500, from.ID, &after, "2", now)).Return(nil)
+				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 2500, from.ID, &after, domain.CurrencyUSD, "2", now)).Return(nil)
 			},
 			wantFrom: 7500,
 			wantTo:   5000,
 		},
 		{
-			name:   "overdraft allowed",
-			fromID: from.ID,
-			toID:   to.ID,
-			amount: 12500,
-			setup: func(banks *mocks.MockBankRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock) {
+			name:     "overdraft allowed",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   12500,
+			setup: func(banks *mocks.MockBankRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock, users *mocks.MockUserRepository) {
 				banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
-				clock.EXPECT().Now().Return(now).Times(2)
-				debited := from
-				debited.Balance = -2500
+				clock.EXPECT().Now().Return(now)
+				debited := withUSD(from, -2500)
 				debited.UpdatedAt = now
-				credited := to
-				credited.Balance = 15000
+				credited := withUSD(to, 15000)
 				credited.UpdatedAt = now
-				banks.EXPECT().Update(ctx, userA, debited).Return(debited, nil)
-				banks.EXPECT().Update(ctx, userA, credited).Return(credited, nil)
+				banks.EXPECT().UpsertBalance(ctx, userA, from.ID, domain.CurrencyUSD, domain.Money(-2500), now).Return(debited, nil)
+				banks.EXPECT().UpsertBalance(ctx, userA, to.ID, domain.CurrencyUSD, domain.Money(15000), now).Return(credited, nil)
+				users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
 				after := domain.Money(-2500)
-				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 12500, from.ID, &after, "2", now)).Return(nil)
+				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 12500, from.ID, &after, domain.CurrencyUSD, "2", now)).Return(nil)
 			},
 			wantFrom: -2500,
 			wantTo:   15000,
 		},
 		{
-			name:    "same bank",
-			fromID:  from.ID,
-			toID:    from.ID,
-			amount:  100,
-			wantErr: domain.ErrSameBank,
-		},
-		{
-			name:    "zero amount",
-			fromID:  from.ID,
-			toID:    to.ID,
-			amount:  0,
-			wantErr: domain.ErrInvalidAmount,
-		},
-		{
-			name:    "negative amount",
-			fromID:  from.ID,
-			toID:    to.ID,
-			amount:  -1,
-			wantErr: domain.ErrInvalidAmount,
-		},
-		{
-			name:   "different currency",
-			fromID: from.ID,
-			toID:   to.ID,
-			amount: 100,
-			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock) {
+			name:     "credits a missing destination currency",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   100,
+			setup: func(banks *mocks.MockBankRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock, users *mocks.MockUserRepository) {
 				banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
-				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(eur, nil)
+				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(eurOnly, nil)
+				clock.EXPECT().Now().Return(now)
+				debited := withUSD(from, 9900)
+				debited.UpdatedAt = now
+				credited := eurOnly
+				credited.Balances = []domain.Balance{
+					{Currency: domain.CurrencyUSD, Amount: 100},
+					{Currency: domain.CurrencyEUR, Amount: 2500},
+				}
+				credited.UpdatedAt = now
+				banks.EXPECT().UpsertBalance(ctx, userA, from.ID, domain.CurrencyUSD, domain.Money(9900), now).Return(debited, nil)
+				banks.EXPECT().UpsertBalance(ctx, userA, to.ID, domain.CurrencyUSD, domain.Money(100), now).Return(credited, nil)
+				users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
+				after := domain.Money(9900)
+				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 100, from.ID, &after, domain.CurrencyUSD, "2", now)).Return(nil)
 			},
-			wantErr: domain.ErrCurrencyMismatch,
+			wantFrom: 9900,
+			wantTo:   100,
 		},
 		{
-			name:   "unknown from bank",
-			fromID: 99,
-			toID:   to.ID,
-			amount: 100,
-			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock) {
+			name:     "missing source currency does not write",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: "PLN",
+			amount:   100,
+			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock, _ *mocks.MockUserRepository) {
+				banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
+				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
+			},
+			wantErr: domain.ErrCurrencyNotInBank,
+		},
+		{
+			name:     "same bank",
+			fromID:   from.ID,
+			toID:     from.ID,
+			currency: domain.CurrencyUSD,
+			amount:   100,
+			wantErr:  domain.ErrSameBank,
+		},
+		{
+			name:     "zero amount",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   0,
+			wantErr:  domain.ErrInvalidAmount,
+		},
+		{
+			name:     "negative amount",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   -1,
+			wantErr:  domain.ErrInvalidAmount,
+		},
+		{
+			name:     "unknown from bank",
+			fromID:   99,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   100,
+			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock, _ *mocks.MockUserRepository) {
 				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
 				banks.EXPECT().GetByID(ctx, userA, int64(99)).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
 			wantErr: domain.ErrBankNotFound,
 		},
 		{
-			name:   "unknown to bank",
-			fromID: from.ID,
-			toID:   99,
-			amount: 100,
-			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock) {
+			name:     "unknown to bank",
+			fromID:   from.ID,
+			toID:     99,
+			currency: domain.CurrencyUSD,
+			amount:   100,
+			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock, _ *mocks.MockUserRepository) {
 				banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 				banks.EXPECT().GetByID(ctx, userA, int64(99)).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
 			wantErr: domain.ErrBankNotFound,
 		},
 		{
-			name:   "debit overflow rejected",
-			fromID: from.ID,
-			toID:   to.ID,
-			amount: 1,
-			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock) {
-				start := from
-				start.Balance = math.MinInt64
+			name:     "debit overflow rejected",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   1,
+			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock, _ *mocks.MockUserRepository) {
+				start := withUSD(from, math.MinInt64)
 				banks.EXPECT().GetByID(ctx, userA, from.ID).Return(start, nil)
 				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
 			},
 			wantErr: domain.ErrInvalidAmount,
 		},
 		{
-			name:   "credit overflow rejected",
-			fromID: from.ID,
-			toID:   to.ID,
-			amount: 1,
-			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock) {
-				start := to
-				start.Balance = math.MaxInt64
+			name:     "credit overflow rejected",
+			fromID:   from.ID,
+			toID:     to.ID,
+			currency: domain.CurrencyUSD,
+			amount:   1,
+			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock, _ *mocks.MockUserRepository) {
+				start := withUSD(to, math.MaxInt64)
 				banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 				banks.EXPECT().GetByID(ctx, userA, to.ID).Return(start, nil)
 			},
@@ -669,21 +687,21 @@ func TestTransfer(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, banks, ops, clock, _ := newBankSvc(t)
+			svc, banks, ops, clock, users := newBankSvc(t)
 			if tt.setup != nil {
-				tt.setup(banks, ops, clock)
+				tt.setup(banks, ops, clock, users)
 			}
 
-			gotFrom, gotTo, err := svc.Transfer(ctx, userA, tt.fromID, tt.toID, tt.amount)
+			gotFrom, gotTo, err := svc.Transfer(ctx, userA, tt.fromID, tt.toID, tt.currency, tt.amount)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
-				require.True(t, banks.AssertNotCalled(t, "Update"))
+				require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
 				require.True(t, ops.AssertNotCalled(t, "Append"))
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, tt.wantFrom, gotFrom.Balance)
-			require.Equal(t, tt.wantTo, gotTo.Balance)
+			require.Equal(t, tt.wantFrom, usdAmount(gotFrom))
+			require.Equal(t, tt.wantTo, usdAmount(gotTo))
 		})
 	}
 }
@@ -693,7 +711,7 @@ func TestTransferLocksBanksByAscendingID(t *testing.T) {
 	now := fixedNow()
 	low := sampleBank(userA, 1, "Holiday", 10000, true)
 	high := sampleBank(userA, 2, "Gifts", 2500, false)
-	svc, banks, ops, clock, _ := newBankSvc(t)
+	svc, banks, ops, clock, users := newBankSvc(t)
 
 	var gotIDs []int64
 	banks.EXPECT().GetByID(ctx, userA, low.ID).RunAndReturn(
@@ -706,23 +724,22 @@ func TestTransferLocksBanksByAscendingID(t *testing.T) {
 			gotIDs = append(gotIDs, id)
 			return high, nil
 		})
-	clock.EXPECT().Now().Return(now).Times(2)
-	debited := high
-	debited.Balance = 0
+	clock.EXPECT().Now().Return(now)
+	debited := withUSD(high, 0)
 	debited.UpdatedAt = now
-	credited := low
-	credited.Balance = 12500
+	credited := withUSD(low, 12500)
 	credited.UpdatedAt = now
-	banks.EXPECT().Update(ctx, userA, debited).Return(debited, nil)
-	banks.EXPECT().Update(ctx, userA, credited).Return(credited, nil)
+	banks.EXPECT().UpsertBalance(ctx, userA, high.ID, domain.CurrencyUSD, domain.Money(0), now).Return(debited, nil)
+	banks.EXPECT().UpsertBalance(ctx, userA, low.ID, domain.CurrencyUSD, domain.Money(12500), now).Return(credited, nil)
+	users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
 	after := domain.Money(0)
-	ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 2500, high.ID, &after, "1", now)).Return(nil)
+	ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 2500, high.ID, &after, domain.CurrencyUSD, "1", now)).Return(nil)
 
-	gotFrom, gotTo, err := svc.Transfer(ctx, userA, high.ID, low.ID, 2500)
+	gotFrom, gotTo, err := svc.Transfer(ctx, userA, high.ID, low.ID, domain.CurrencyUSD, 2500)
 	require.NoError(t, err)
 	require.Equal(t, []int64{low.ID, high.ID}, gotIDs)
-	require.Equal(t, domain.Money(0), gotFrom.Balance)
-	require.Equal(t, domain.Money(12500), gotTo.Balance)
+	require.Equal(t, domain.Money(0), usdAmount(gotFrom))
+	require.Equal(t, domain.Money(12500), usdAmount(gotTo))
 }
 
 func TestToggleUnknownBank(t *testing.T) {
@@ -772,7 +789,7 @@ func TestBanksIsolatedByUser(t *testing.T) {
 				banks.EXPECT().GetByID(ctx, userB, a.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
 			run: func(t *testing.T, svc *Service) {
-				_, err := svc.Add(ctx, userB, a.ID, 1)
+				_, err := svc.Add(ctx, userB, a.ID, domain.CurrencyUSD, 1)
 				require.ErrorIs(t, err, domain.ErrBankNotFound)
 			},
 		},
@@ -802,7 +819,7 @@ func TestBanksIsolatedByUser(t *testing.T) {
 				banks.EXPECT().GetByID(ctx, userB, a.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
 			run: func(t *testing.T, svc *Service) {
-				_, _, err := svc.Transfer(ctx, userB, a.ID, b.ID, 100)
+				_, _, err := svc.Transfer(ctx, userB, a.ID, b.ID, domain.CurrencyUSD, 100)
 				require.ErrorIs(t, err, domain.ErrBankNotFound)
 			},
 		},
@@ -810,7 +827,7 @@ func TestBanksIsolatedByUser(t *testing.T) {
 			name: "totals are per user",
 			setup: func(banks *mocks.MockBankRepository) {
 				banks.EXPECT().TotalIncluded(ctx, userA).Return([]domain.CurrencyTotal{{
-					Currency: a.Currency, Amount: a.Balance,
+					Currency: domain.CurrencyUSD, Amount: usdAmount(a),
 				}}, nil)
 				banks.EXPECT().TotalIncluded(ctx, userB).Return(nil, nil)
 			},
@@ -819,7 +836,7 @@ func TestBanksIsolatedByUser(t *testing.T) {
 				require.NoError(t, err)
 				totalB, err := svc.Total(ctx, userB)
 				require.NoError(t, err)
-				require.Equal(t, []domain.CurrencyTotal{{Currency: a.Currency, Amount: a.Balance}}, totalA)
+				require.Equal(t, []domain.CurrencyTotal{{Currency: domain.CurrencyUSD, Amount: usdAmount(a)}}, totalA)
 				require.Equal(t, usdZero, totalB)
 			},
 		},
@@ -902,15 +919,16 @@ func applyMoneyOp(
 	user domain.UserID,
 	id int64,
 	op string,
+	currency string,
 	amount domain.Money,
 ) (domain.Bank, error) {
 	switch op {
 	case domain.CommandAdd:
-		return svc.Add(ctx, user, id, amount)
+		return svc.Add(ctx, user, id, currency, amount)
 	case domain.CommandSpend:
-		return svc.Spend(ctx, user, id, amount)
+		return svc.Spend(ctx, user, id, currency, amount)
 	case domain.CommandSet:
-		return svc.Set(ctx, user, id, amount)
+		return svc.Set(ctx, user, id, currency, amount)
 	default:
 		return domain.Bank{}, errors.New("unknown op")
 	}

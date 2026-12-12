@@ -71,7 +71,7 @@ func TestSpendReplacesPendingAdd(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -132,7 +132,6 @@ func TestExpiredCallbackAsksToStartOver(t *testing.T) {
 		{name: "toggle", data: callbackTogglePrefix + "7"},
 		{name: "newbank include", data: callbackNewBankIncludeYes},
 		{name: "currency code", data: callbackCCYPrefix + domain.CurrencyEUR},
-		{name: "currency bank", data: callbackCurrencyPrefix + "7"},
 	}
 
 	for _, tt := range tests {

@@ -48,8 +48,8 @@ func TestTransferCommandFlow(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	both := []domain.Bank{holiday, gifts}
 
 	tests := []struct {
@@ -104,10 +104,12 @@ func TestTransferCommandFlow(t *testing.T) {
 			name: "spaced from name",
 			text: "/transfer Holiday Fund",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
-				fund := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday Fund", Balance: 5000, Currency: domain.CurrencyUSD}
+				fund := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday Fund", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 				svc.EXPECT().List(anyCtx, userID).Return([]domain.Bank{fund, gifts}, nil).Times(2)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday Fund").Return(fund, nil)
-				expectFSMSet(t, cache, ctx, key, fsmState{}.withTransferFrom(fund))
+				want := fsmState{}.withTransferFrom(fund)
+				want.Currency = domain.CurrencyUSD
+				expectFSMSet(t, cache, ctx, key, want)
 				expectSendMessage(t, client, sent)
 			},
 			wantText: text.AskTransferTo("Holiday Fund"),
@@ -119,9 +121,9 @@ func TestTransferCommandFlow(t *testing.T) {
 				svc.EXPECT().List(anyCtx, userID).Return(both, nil)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				svc.EXPECT().GetByName(anyCtx, userID, "Gifts").Return(gifts, nil)
-				svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.Money(5000)).Return(
-					domain.Bank{ID: holiday.ID, Name: "Holiday", Balance: 0, Currency: domain.CurrencyUSD},
-					domain.Bank{ID: gifts.ID, Name: "Gifts", Balance: 7500, Currency: domain.CurrencyUSD},
+				svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.Money(5000)).Return(
+					domain.Bank{ID: holiday.ID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}},
+					domain.Bank{ID: gifts.ID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 7500}}},
 					nil,
 				)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
@@ -167,7 +169,7 @@ func TestTransferCommandFlow(t *testing.T) {
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
 				svc.EXPECT().List(anyCtx, userID).Return(both, nil)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil).Times(2)
-				svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, holiday.ID, domain.Money(5000)).
+				svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, holiday.ID, domain.CurrencyUSD, domain.Money(5000)).
 					Return(domain.Bank{}, domain.Bank{}, domain.ErrSameBank)
 				expectSendMessage(t, client, sent)
 			},
@@ -180,7 +182,7 @@ func TestTransferCommandFlow(t *testing.T) {
 				svc.EXPECT().List(anyCtx, userID).Return(both, nil)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				svc.EXPECT().GetByName(anyCtx, userID, "Gifts").Return(gifts, nil)
-				svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.Money(0)).
+				svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.Money(0)).
 					Return(domain.Bank{}, domain.Bank{}, domain.ErrInvalidAmount)
 				expectSendMessage(t, client, sent)
 			},
@@ -229,8 +231,8 @@ func TestTransferPendingFromName(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -248,8 +250,8 @@ func TestTransferPendingToName(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -266,8 +268,8 @@ func TestTransferPendingSameBank(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -286,15 +288,15 @@ func TestTransferPendingAmount(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
 		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, fsmState{}.withTransferFrom(holiday).withTransferTo(gifts)), true, nil)
-		svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.Money(5000)).Return(
-			domain.Bank{ID: holiday.ID, Name: "Holiday", Balance: 0, Currency: domain.CurrencyUSD},
-			domain.Bank{ID: gifts.ID, Name: "Gifts", Balance: 7500, Currency: domain.CurrencyUSD},
+		svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.Money(5000)).Return(
+			domain.Bank{ID: holiday.ID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}},
+			domain.Bank{ID: gifts.ID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 7500}}},
 			nil,
 		)
 		cache.EXPECT().Delete(anyCtx, key).Return(nil)
@@ -308,8 +310,8 @@ func TestTransferCallbackFromAsksTo(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -330,8 +332,8 @@ func TestTransferCallbackToAsksAmount(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -349,8 +351,8 @@ func TestTransferHygieneEditsAndSweeps(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
-	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balance: 2500, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
+	gifts := domain.Bank{ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2500}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -359,13 +361,14 @@ func TestTransferHygieneEditsAndSweeps(t *testing.T) {
 			Step:     stepAmount,
 			Name:     holiday.Name,
 			BankID:   holiday.ID,
+			Currency: domain.CurrencyUSD,
 			ToName:   gifts.Name,
 			ToBankID: gifts.ID,
 			PromptID: testPromptID,
 		}), true, nil)
-		svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.Money(5000)).Return(
-			domain.Bank{ID: holiday.ID, Name: "Holiday", Balance: 0, Currency: domain.CurrencyUSD},
-			domain.Bank{ID: gifts.ID, Name: "Gifts", Balance: 7500, Currency: domain.CurrencyUSD},
+		svc.EXPECT().Transfer(anyCtx, userID, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.Money(5000)).Return(
+			domain.Bank{ID: holiday.ID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}},
+			domain.Bank{ID: gifts.ID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 7500}}},
 			nil,
 		)
 		expectDeleteMessages(t, client)

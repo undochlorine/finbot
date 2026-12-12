@@ -21,6 +21,7 @@ type Operation struct {
 	Type         OperationType
 	Amount       Money
 	BalanceAfter *Money
+	Currency     string
 	Meta         string
 	CreatedAt    time.Time
 }

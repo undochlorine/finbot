@@ -92,7 +92,7 @@ flowchart TB
 
 ### Currencies and FX
 
-Specified 2026-11-08, revised 2026-11-09. Display, grouped totals, and the picker shipped in `4.13.1`–`4.13.3` as one balance per bank. The rule going forward is one balance per currency inside a bank. Still to build: `4.14.1` rates, `4.14.2` balances, `4.14.3` FX transfer.
+Specified 2026-11-08, revised 2026-11-09. Display, grouped totals, and the picker shipped in `4.13.1`–`4.13.3` as one balance per bank. The rule going forward is one balance per currency inside a bank. `4.14.1` rates and `4.14.2` balances are shipped. Still to build: `4.14.3` FX transfer.
 
 - **Storage.** Until `4.14.2`, money is `banks.balance_cents` plus `banks.currency` (`TEXT NOT NULL DEFAULT 'USD'`). `4.13.1` sets every existing bank to `USD` and adds `users.last_currency TEXT NOT NULL DEFAULT 'USD'`. `4.14.2` moves money to `bank_balances (bank_id, currency, balance_cents)`, primary key `(bank_id, currency)`, `ON DELETE CASCADE`. It copies each current balance, then drops `banks.balance_cents` and `banks.currency`. A currency exists in a bank when that row exists. A zero row stays. `include_in_total` stays on the bank, so every balance in it is included or excluded together.
 - **Codes.** `USDT`, or an active ISO 4217 code accepted by `golang.org/x/text/currency.ParseISO`. Input is trimmed and uppercased. Symbols, names, and other crypto (`BTC`) are invalid.
