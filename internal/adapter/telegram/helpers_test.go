@@ -155,7 +155,13 @@ func expectFSMSet(t *testing.T, cache *mocks.MockCache, _ context.Context, key s
 			if got.ToName != want.ToName || got.ToBankID != want.ToBankID {
 				return false
 			}
-			if got.Include != want.Include || got.Currency != want.Currency {
+			if got.Include != want.Include || got.Currency != want.Currency || got.Amount != want.Amount {
+				return false
+			}
+			if got.ToCurrency != want.ToCurrency || got.Rate != want.Rate {
+				return false
+			}
+			if got.SourceCents != want.SourceCents || got.DestCents != want.DestCents {
 				return false
 			}
 			if want.PromptID != 0 && got.PromptID != want.PromptID {

@@ -46,7 +46,7 @@ func TestMoneyCommandFlow(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 
 	tests := []struct {
 		name     string
@@ -116,25 +116,27 @@ func TestMoneyCommandFlow(t *testing.T) {
 			wantCB:   callbackSetPrefix + "7",
 		},
 		{
-			name: "add name only asks amount",
+			name: "add name only asks currency",
 			text: "/add Holiday",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
+				svc.EXPECT().LastCurrency(anyCtx, userID).Return(domain.CurrencyUSD, nil)
 				expectFSMSet(t, cache, ctx, key, fsmState{
-					Flow: domain.CommandAdd, Step: stepAmount, Name: "Holiday", BankID: testBankID,
+					Flow: domain.CommandAdd, Step: stepCurrency, Name: "Holiday", BankID: testBankID,
 				})
 				expectSendMessage(t, client, sent)
 			},
-			wantText: text.AskAddAmount("Holiday", "$"),
+			wantText: text.AskAddCurrency("Holiday"),
 		},
 		{
 			name: "add name and amount",
 			text: "/add Holiday 100",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
+				svc.EXPECT().GetByName(anyCtx, userID, "Holiday 100").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				svc.EXPECT().
-					Add(anyCtx, userID, testBankID, domain.Money(10000)).
-					Return(domain.Bank{ID: testBankID, Name: "Holiday", Balance: 15000, Currency: domain.CurrencyUSD}, nil)
+					Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+					Return(domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 15000}}}, nil)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
 			},
@@ -144,11 +146,12 @@ func TestMoneyCommandFlow(t *testing.T) {
 			name: "add spaced name and amount",
 			text: "/add Holiday Fund 100",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
-				fund := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday Fund", Balance: 0, Currency: domain.CurrencyUSD}
+				fund := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday Fund", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}
+				svc.EXPECT().GetByName(anyCtx, userID, "Holiday Fund 100").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday Fund").Return(fund, nil)
 				svc.EXPECT().
-					Add(anyCtx, userID, testBankID, domain.Money(10000)).
-					Return(domain.Bank{ID: testBankID, Name: "Holiday Fund", Balance: 10000, Currency: domain.CurrencyUSD}, nil)
+					Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+					Return(domain.Bank{ID: testBankID, Name: "Holiday Fund", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 10000}}}, nil)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
 			},
@@ -158,11 +161,12 @@ func TestMoneyCommandFlow(t *testing.T) {
 			name: "spend name and amount",
 			text: "/spend Gifts 12.50",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
-				gifts := domain.Bank{ID: testBankID, UserID: userID, Name: "Gifts", Balance: 2000, Currency: domain.CurrencyUSD}
+				gifts := domain.Bank{ID: testBankID, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 2000}}}
+				svc.EXPECT().GetByName(anyCtx, userID, "Gifts 12.50").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().GetByName(anyCtx, userID, "Gifts").Return(gifts, nil)
 				svc.EXPECT().
-					Spend(anyCtx, userID, testBankID, domain.Money(1250)).
-					Return(domain.Bank{ID: testBankID, Name: "Gifts", Balance: 750, Currency: domain.CurrencyUSD}, nil)
+					Spend(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(1250)).
+					Return(domain.Bank{ID: testBankID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 750}}}, nil)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
 			},
@@ -172,11 +176,12 @@ func TestMoneyCommandFlow(t *testing.T) {
 			name: "set name and amount",
 			text: "/set Live 0",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
-				live := domain.Bank{ID: testBankID, UserID: userID, Name: "Live", Balance: 900, Currency: domain.CurrencyUSD}
+				live := domain.Bank{ID: testBankID, UserID: userID, Name: "Live", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 900}}}
+				svc.EXPECT().GetByName(anyCtx, userID, "Live 0").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().GetByName(anyCtx, userID, "Live").Return(live, nil)
 				svc.EXPECT().
-					Set(anyCtx, userID, testBankID, domain.Money(0)).
-					Return(domain.Bank{ID: testBankID, Name: "Live", Balance: 0, Currency: domain.CurrencyUSD}, nil)
+					Set(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(0)).
+					Return(domain.Bank{ID: testBankID, Name: "Live", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}, nil)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
 			},
@@ -186,11 +191,12 @@ func TestMoneyCommandFlow(t *testing.T) {
 			name: "set negative amount",
 			text: "/set Live -10",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
-				live := domain.Bank{ID: testBankID, UserID: userID, Name: "Live", Balance: 0, Currency: domain.CurrencyUSD}
+				live := domain.Bank{ID: testBankID, UserID: userID, Name: "Live", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}
+				svc.EXPECT().GetByName(anyCtx, userID, "Live -10").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().GetByName(anyCtx, userID, "Live").Return(live, nil)
 				svc.EXPECT().
-					Set(anyCtx, userID, testBankID, domain.Money(-1000)).
-					Return(domain.Bank{ID: testBankID, Name: "Live", Balance: -1000, Currency: domain.CurrencyUSD}, nil)
+					Set(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(-1000)).
+					Return(domain.Bank{ID: testBankID, Name: "Live", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: -1000}}}, nil)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
 			},
@@ -209,12 +215,14 @@ func TestMoneyCommandFlow(t *testing.T) {
 			name: "add negative amount re-prompts",
 			text: "/add Holiday -1",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
+				svc.EXPECT().GetByName(anyCtx, userID, "Holiday -1").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				svc.EXPECT().
-					Add(anyCtx, userID, testBankID, domain.Money(-100)).
+					Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(-100)).
 					Return(domain.Bank{}, domain.ErrInvalidAmount)
 				expectFSMSet(t, cache, ctx, key, fsmState{
 					Flow: domain.CommandAdd, Step: stepAmount, Name: "Holiday", BankID: testBankID,
+					Currency: domain.CurrencyUSD,
 				})
 				expectSendMessage(t, client, sent)
 			},
@@ -224,10 +232,11 @@ func TestMoneyCommandFlow(t *testing.T) {
 			name: "mention shortcut",
 			text: "/add@finbot Holiday 100",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
+				svc.EXPECT().GetByName(anyCtx, userID, "Holiday 100").Return(domain.Bank{}, domain.ErrBankNotFound)
 				svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 				svc.EXPECT().
-					Add(anyCtx, userID, testBankID, domain.Money(10000)).
-					Return(domain.Bank{ID: testBankID, Name: "Holiday", Balance: 15000, Currency: domain.CurrencyUSD}, nil)
+					Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+					Return(domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 15000}}}, nil)
 				cache.EXPECT().Delete(anyCtx, key).Return(nil)
 				expectSendMessage(t, client, sent)
 			},
@@ -255,19 +264,20 @@ func TestMoneyPendingBankName(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 0, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
 		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, fsmState{Flow: domain.CommandAdd, Step: stepBank}), true, nil)
 		svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
+		svc.EXPECT().LastCurrency(anyCtx, userID).Return(domain.CurrencyUSD, nil)
 		expectFSMSet(t, cache, ctx, key, fsmState{
-			Flow: domain.CommandAdd, Step: stepAmount, Name: "Holiday", BankID: testBankID,
+			Flow: domain.CommandAdd, Step: stepCurrency, Name: "Holiday", BankID: testBankID,
 		})
 		expectSendMessage(t, client, &sent)
 	})
 	b.ProcessUpdate(ctx, commandUpdate("Holiday"))
-	require.Contains(t, sent, text.AskAddAmount("Holiday", "$"))
+	require.Contains(t, sent, text.AskAddCurrency("Holiday"))
 }
 
 func TestMoneyPendingAmount(t *testing.T) {
@@ -279,10 +289,11 @@ func TestMoneyPendingAmount(t *testing.T) {
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
 		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, fsmState{
 			Flow: domain.CommandAdd, Step: stepAmount, Name: "Holiday", BankID: testBankID,
+			Currency: domain.CurrencyUSD,
 		}), true, nil)
 		svc.EXPECT().
-			Add(anyCtx, userID, testBankID, domain.Money(10000)).
-			Return(domain.Bank{ID: testBankID, Name: "Holiday", Balance: 15000, Currency: domain.CurrencyUSD}, nil)
+			Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+			Return(domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 15000}}}, nil)
 		cache.EXPECT().Delete(anyCtx, key).Return(nil)
 		expectSendMessage(t, client, &sent)
 	})
@@ -313,20 +324,80 @@ func TestMoneyCallbackAsksAmount(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 0, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
 		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, fsmState{Flow: domain.CommandAdd, Step: stepBank}), true, nil)
 		svc.EXPECT().Get(anyCtx, userID, testBankID).Return(holiday, nil)
+		svc.EXPECT().LastCurrency(anyCtx, userID).Return(domain.CurrencyUSD, nil)
 		expectFSMSet(t, cache, ctx, key, fsmState{
-			Flow: domain.CommandAdd, Step: stepAmount, Name: "Holiday", BankID: testBankID,
+			Flow: domain.CommandAdd, Step: stepCurrency, Name: "Holiday", BankID: testBankID,
 		})
 		expectAnswerCallbackQuery(t, client)
 		expectSendMessage(t, client, &sent)
 	})
 	b.ProcessUpdate(ctx, callbackUpdate(callbackAddPrefix+"7"))
-	require.Contains(t, sent, text.AskAddAmount("Holiday", "$"))
+	require.Contains(t, sent, text.AskAddCurrency("Holiday"))
+}
+
+func TestMoneyShortcutCurrency(t *testing.T) {
+	ctx := context.Background()
+	userID := domain.UserID(telegramUserID)
+	key := fsmKey(userID)
+
+	t.Run("named amount wins over a currency split", func(t *testing.T) {
+		var sent string
+		named := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday 100", Balances: []domain.Balance{
+			{Currency: domain.CurrencyUSD, Amount: 0},
+		}}
+		b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
+			svc.EXPECT().GetByName(anyCtx, userID, "Holiday 100").Return(named, nil)
+			svc.EXPECT().LastCurrency(anyCtx, userID).Return(domain.CurrencyUSD, nil)
+			expectFSMSet(t, cache, ctx, key, fsmState{
+				Flow: domain.CommandAdd, Step: stepCurrency, Name: "Holiday 100", BankID: testBankID,
+			})
+			expectSendMessage(t, client, &sent)
+		})
+		b.ProcessUpdate(ctx, commandUpdate("/add Holiday 100"))
+		require.Contains(t, sent, text.AskAddCurrency("Holiday 100"))
+	})
+
+	t.Run("add creates a named currency", func(t *testing.T) {
+		var sent string
+		fund := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday Fund", Balances: []domain.Balance{
+			{Currency: domain.CurrencyUSD, Amount: 0},
+		}}
+		b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
+			svc.EXPECT().GetByName(anyCtx, userID, "Holiday Fund 100 PLN").Return(domain.Bank{}, domain.ErrBankNotFound)
+			svc.EXPECT().GetByName(anyCtx, userID, "Holiday Fund").Return(fund, nil)
+			svc.EXPECT().Add(anyCtx, userID, testBankID, "PLN", domain.Money(10000)).Return(domain.Bank{
+				ID: testBankID, Name: "Holiday Fund",
+				Balances: []domain.Balance{
+					{Currency: domain.CurrencyUSD, Amount: 0},
+					{Currency: "PLN", Amount: 10000},
+				},
+			}, nil)
+			cache.EXPECT().Delete(anyCtx, key).Return(nil)
+			expectSendMessage(t, client, &sent)
+		})
+		b.ProcessUpdate(ctx, commandUpdate("/add Holiday Fund 100 PLN"))
+		require.Contains(t, sent, text.Added("Holiday Fund", "100.00 PLN", "100.00 PLN"))
+	})
+
+	t.Run("spend of a missing code does not write", func(t *testing.T) {
+		var sent string
+		holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{
+			{Currency: domain.CurrencyUSD, Amount: 5000},
+		}}
+		b := newTestBot(t, ctx, func(svc *mocks.MockService, _ *mocks.MockCache, client *mocks.MockHTTPClient) {
+			svc.EXPECT().GetByName(anyCtx, userID, "Holiday 10 PLN").Return(domain.Bank{}, domain.ErrBankNotFound)
+			svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
+			expectSendMessage(t, client, &sent)
+		})
+		b.ProcessUpdate(ctx, commandUpdate("/spend Holiday 10 PLN"))
+		require.Contains(t, sent, text.CurrencyNotInBank("Holiday", "PLN"))
+	})
 }
 
 func TestCommandAtStartMoney(t *testing.T) {

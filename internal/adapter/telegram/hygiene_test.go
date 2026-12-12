@@ -15,7 +15,7 @@ func TestHygieneStoresPromptID(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -34,7 +34,7 @@ func TestHygieneAddCallbackEditsPrompt(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -42,14 +42,15 @@ func TestHygieneAddCallbackEditsPrompt(t *testing.T) {
 			Flow: domain.CommandAdd, Step: stepBank, PromptID: testPromptID,
 		}), true, nil)
 		svc.EXPECT().Get(anyCtx, userID, testBankID).Return(holiday, nil)
+		svc.EXPECT().LastCurrency(anyCtx, userID).Return(domain.CurrencyUSD, nil)
 		expectFSMSet(t, cache, ctx, key, fsmState{
-			Flow: domain.CommandAdd, Step: stepAmount, Name: "Holiday", BankID: testBankID, PromptID: testPromptID,
+			Flow: domain.CommandAdd, Step: stepCurrency, Name: "Holiday", BankID: testBankID, PromptID: testPromptID,
 		})
 		expectAnswerCallbackQuery(t, client)
 		expectEditMessage(t, client, &sent)
 	})
 	b.ProcessUpdate(ctx, callbackUpdate(callbackAddPrefix+"7"))
-	require.Contains(t, sent, text.AskAddAmount("Holiday", "$"))
+	require.Contains(t, sent, text.AskAddCurrency("Holiday"))
 	require.NotContains(t, sent, callbackAddPrefix+"7")
 }
 
@@ -65,11 +66,12 @@ func TestHygieneAddAmountEditsAndSweeps(t *testing.T) {
 			Step:     stepAmount,
 			Name:     "Holiday",
 			BankID:   testBankID,
+			Currency: domain.CurrencyUSD,
 			PromptID: testPromptID,
 		}), true, nil)
 		svc.EXPECT().
-			Add(anyCtx, userID, testBankID, domain.Money(10000)).
-			Return(domain.Bank{ID: testBankID, Name: "Holiday", Balance: 15000, Currency: domain.CurrencyUSD}, nil)
+			Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+			Return(domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 15000}}}, nil)
 		expectDeleteMessages(t, client)
 		expectEditMessage(t, client, &sent)
 		cache.EXPECT().Delete(anyCtx, key).Return(nil)
@@ -123,14 +125,15 @@ func TestHygieneShortcutDoesNotDeleteCommand(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
+		svc.EXPECT().GetByName(anyCtx, userID, "Holiday 100").Return(domain.Bank{}, domain.ErrBankNotFound)
 		svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(holiday, nil)
 		svc.EXPECT().
-			Add(anyCtx, userID, testBankID, domain.Money(10000)).
-			Return(domain.Bank{ID: testBankID, Name: "Holiday", Balance: 15000, Currency: domain.CurrencyUSD}, nil)
+			Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+			Return(domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 15000}}}, nil)
 		cache.EXPECT().Delete(anyCtx, key).Return(nil)
 		expectSendMessage(t, client, &sent)
 	})

@@ -16,10 +16,10 @@ func TestToggleCommandFlow(t *testing.T) {
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
 	holiday := domain.Bank{
-		ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD,
+		ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true,
 	}
 	gifts := domain.Bank{
-		ID: 8, UserID: userID, Name: "Gifts", Balance: 1250, IncludeInTotal: false, Currency: domain.CurrencyUSD,
+		ID: 8, UserID: userID, Name: "Gifts", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 1250}}, IncludeInTotal: false,
 	}
 	holidayOut := holiday
 	holidayOut.IncludeInTotal = false
@@ -80,7 +80,7 @@ func TestToggleCommandFlow(t *testing.T) {
 			text: "/toggle Holiday Fund",
 			setup: func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient, sent *string) {
 				fund := domain.Bank{
-					ID: testBankID, UserID: userID, Name: "Holiday Fund", Balance: 100, IncludeInTotal: true, Currency: domain.CurrencyUSD,
+					ID: testBankID, UserID: userID, Name: "Holiday Fund", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 100}}, IncludeInTotal: true,
 				}
 				out := fund
 				out.IncludeInTotal = false
@@ -134,7 +134,7 @@ func TestTogglePendingBankName(t *testing.T) {
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
 	holiday := domain.Bank{
-		ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD,
+		ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true,
 	}
 	out := holiday
 	out.IncludeInTotal = false
@@ -156,7 +156,7 @@ func TestToggleCallbackFlipsAndReplies(t *testing.T) {
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
 	holiday := domain.Bank{
-		ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD,
+		ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true,
 	}
 	out := holiday
 	out.IncludeInTotal = false
@@ -177,7 +177,7 @@ func TestToggleNotFound(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD}
+	holiday := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true}
 	var sent string
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
@@ -195,7 +195,7 @@ func TestToggleThenTotalUsesNewIncludedSet(t *testing.T) {
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
 	holiday := domain.Bank{
-		ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000, IncludeInTotal: true, Currency: domain.CurrencyUSD,
+		ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true,
 	}
 	out := holiday
 	out.IncludeInTotal = false

@@ -31,6 +31,7 @@ func testService(db *sql.DB, currency string) *service.Service {
 			Trial:   service.TrialConfig{Duration: time.Hour.String()},
 			Default: service.DefaultConfig{Currency: currency},
 		},
+		nil,
 	)
 }
 
@@ -66,7 +67,6 @@ func createBank(
 	t.Helper()
 	got, err := banks.Create(context.Background(), user, domain.Bank{
 		Name:           name,
-		Balance:        bal,
 		IncludeInTotal: include,
 		CreatedAt:      now,
 		UpdatedAt:      now,
@@ -74,7 +74,11 @@ func createBank(
 	if err != nil {
 		t.Fatalf("create %q: %v", name, err)
 	}
-	return got
+	stored, err := banks.UpsertBalance(context.Background(), user, got.ID, domain.CurrencyUSD, bal, now)
+	if err != nil {
+		t.Fatalf("balance %q: %v", name, err)
+	}
+	return stored
 }
 
 func mustOpenReset(t *testing.T) *sql.DB {

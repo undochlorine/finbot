@@ -215,9 +215,9 @@ func TestPendingMoneyShortcutsApplyInEnqueueOrder(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	key := fsmKey(userID)
-	bank := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Currency: domain.CurrencyUSD}
-	after100 := domain.Bank{ID: testBankID, Name: "Holiday", Balance: 10000, Currency: domain.CurrencyUSD}
-	after150 := domain.Bank{ID: testBankID, Name: "Holiday", Balance: 15000, Currency: domain.CurrencyUSD}
+	bank := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}
+	after100 := domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 10000}}}
+	after150 := domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 15000}}}
 
 	firstStarted := make(chan struct{})
 	releaseFirst := make(chan struct{})
@@ -225,9 +225,10 @@ func TestPendingMoneyShortcutsApplyInEnqueueOrder(t *testing.T) {
 	var addOrder []domain.Money
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
+		svc.EXPECT().GetByName(anyCtx, userID, "Holiday 100").Return(domain.Bank{}, domain.ErrBankNotFound).Once()
 		svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(bank, nil).Once()
-		svc.EXPECT().Add(anyCtx, userID, testBankID, domain.Money(10000)).
-			Run(func(context.Context, domain.UserID, int64, domain.Money) {
+		svc.EXPECT().Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+			Run(func(context.Context, domain.UserID, int64, string, domain.Money) {
 				mu.Lock()
 				addOrder = append(addOrder, 10000)
 				mu.Unlock()
@@ -235,9 +236,10 @@ func TestPendingMoneyShortcutsApplyInEnqueueOrder(t *testing.T) {
 				<-releaseFirst
 			}).
 			Return(after100, nil).Once()
+		svc.EXPECT().GetByName(anyCtx, userID, "Holiday 50").Return(domain.Bank{}, domain.ErrBankNotFound).Once()
 		svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(after100, nil).Once()
-		svc.EXPECT().Add(anyCtx, userID, testBankID, domain.Money(5000)).
-			Run(func(context.Context, domain.UserID, int64, domain.Money) {
+		svc.EXPECT().Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(5000)).
+			Run(func(context.Context, domain.UserID, int64, string, domain.Money) {
 				mu.Lock()
 				addOrder = append(addOrder, 5000)
 				mu.Unlock()
@@ -268,8 +270,7 @@ func TestPendingHelpThenBanksRepliesInOrder(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	holiday := domain.Bank{
-		ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000,
-		IncludeInTotal: true, Currency: domain.CurrencyUSD,
+		ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true,
 	}
 
 	helpStarted := make(chan struct{})
@@ -312,8 +313,7 @@ func TestPendingBurstHelpAllHelpRepliesInSendOrder(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
 	holiday := domain.Bank{
-		ID: testBankID, UserID: userID, Name: "Holiday", Balance: 5000,
-		IncludeInTotal: true, Currency: domain.CurrencyUSD,
+		ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 5000}}, IncludeInTotal: true,
 	}
 
 	var mu sync.Mutex
@@ -321,7 +321,7 @@ func TestPendingBurstHelpAllHelpRepliesInSendOrder(t *testing.T) {
 
 	b := newTestBot(t, ctx, func(svc *mocks.MockService, _ *mocks.MockCache, client *mocks.MockHTTPClient) {
 		svc.EXPECT().All(anyCtx, userID).Return([]domain.Bank{holiday}, []domain.CurrencyTotal{{
-			Currency: holiday.Currency, Amount: holiday.Balance,
+			Currency: domain.CurrencyUSD, Amount: 5000,
 		}}, nil)
 		for range 3 {
 			expectSendMessageCapture(t, client, &mu, &sent, nil, nil)
@@ -376,8 +376,8 @@ func TestPendingDoesNotBlockOtherUsers(t *testing.T) {
 	const otherUserID int64 = 99
 	otherID := domain.UserID(otherUserID)
 	key := fsmKey(userID)
-	bank := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Currency: domain.CurrencyUSD}
-	after100 := domain.Bank{ID: testBankID, Name: "Holiday", Balance: 10000, Currency: domain.CurrencyUSD}
+	bank := domain.Bank{ID: testBankID, UserID: userID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 0}}}
+	after100 := domain.Bank{ID: testBankID, Name: "Holiday", Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 10000}}}
 
 	aStarted := make(chan struct{})
 	releaseA := make(chan struct{})
@@ -386,9 +386,10 @@ func TestPendingDoesNotBlockOtherUsers(t *testing.T) {
 		svc.EXPECT().
 			UpsertUser(ctx, otherID, "bob").
 			Return(domain.User{TelegramID: otherID, Username: "bob"}, nil)
+		svc.EXPECT().GetByName(anyCtx, userID, "Holiday 100").Return(domain.Bank{}, domain.ErrBankNotFound)
 		svc.EXPECT().GetByName(anyCtx, userID, "Holiday").Return(bank, nil)
-		svc.EXPECT().Add(anyCtx, userID, testBankID, domain.Money(10000)).
-			Run(func(context.Context, domain.UserID, int64, domain.Money) {
+		svc.EXPECT().Add(anyCtx, userID, testBankID, domain.CurrencyUSD, domain.Money(10000)).
+			Run(func(context.Context, domain.UserID, int64, string, domain.Money) {
 				close(aStarted)
 				<-releaseA
 			}).

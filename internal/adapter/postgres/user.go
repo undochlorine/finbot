@@ -8,8 +8,11 @@ import (
 	"time"
 
 	"finbot/internal/domain"
+	"finbot/internal/release"
 	"finbot/internal/service"
 )
+
+var _ release.Users = (*UserRepository)(nil)
 
 var _ service.UserRepository = (*UserRepository)(nil)
 
@@ -153,6 +156,48 @@ func (r *UserRepository) SetLocale(ctx context.Context, userID domain.UserID, lo
 		return domain.ErrUserNotFound
 	}
 	return nil
+}
+
+func (r *UserRepository) ReleaseRecipients(ctx context.Context) (out []domain.ReleaseRecipient, err error) {
+	rows, err := conn(ctx, r.db).QueryContext(ctx, `
+		SELECT telegram_id, locale
+		FROM users
+		ORDER BY telegram_id`)
+	if err != nil {
+		return nil, fmt.Errorf("release recipients: %w", err)
+	}
+	defer func() {
+		if cerr := rows.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("release recipients close: %w", cerr)
+		}
+	}()
+	out = make([]domain.ReleaseRecipient, 0)
+	for rows.Next() {
+		var user domain.ReleaseRecipient
+		if err = rows.Scan(&user.ID, &user.Locale); err != nil {
+			return nil, fmt.Errorf("scan release recipient: %w", err)
+		}
+		out = append(out, user)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("release recipients: %w", err)
+	}
+	return out, nil
+}
+
+func (r *UserRepository) ClaimRelease(ctx context.Context, bodySHA string, at time.Time) (bool, error) {
+	res, err := conn(ctx, r.db).ExecContext(ctx, `
+		INSERT INTO release_broadcast (body_sha, sent_at)
+		VALUES ($1, $2)
+		ON CONFLICT (body_sha) DO NOTHING`, bodySHA, utcTime(at))
+	if err != nil {
+		return false, fmt.Errorf("claim release: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("claim release rows: %w", err)
+	}
+	return n == 1, nil
 }
 
 func scanUser(row *sql.Row) (domain.User, error) {

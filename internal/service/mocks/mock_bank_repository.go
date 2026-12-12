@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 	"finbot/internal/domain"
+	"time"
 
 	mock "github.com/stretchr/testify/mock"
 )
@@ -521,6 +522,96 @@ func (_c *MockBankRepository_Update_Call) Return(bank1 domain.Bank, err error) *
 }
 
 func (_c *MockBankRepository_Update_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bank domain.Bank) (domain.Bank, error)) *MockBankRepository_Update_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpsertBalance provides a mock function for the type MockBankRepository
+func (_mock *MockBankRepository) UpsertBalance(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money, at time.Time) (domain.Bank, error) {
+	ret := _mock.Called(ctx, userID, bankID, currency, amount, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpsertBalance")
+	}
+
+	var r0 domain.Bank
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money, time.Time) (domain.Bank, error)); ok {
+		return returnFunc(ctx, userID, bankID, currency, amount, at)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money, time.Time) domain.Bank); ok {
+		r0 = returnFunc(ctx, userID, bankID, currency, amount, at)
+	} else {
+		r0 = ret.Get(0).(domain.Bank)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, string, domain.Money, time.Time) error); ok {
+		r1 = returnFunc(ctx, userID, bankID, currency, amount, at)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBankRepository_UpsertBalance_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpsertBalance'
+type MockBankRepository_UpsertBalance_Call struct {
+	*mock.Call
+}
+
+// UpsertBalance is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - bankID int64
+//   - currency string
+//   - amount domain.Money
+//   - at time.Time
+func (_e *MockBankRepository_Expecter) UpsertBalance(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}, at interface{}) *MockBankRepository_UpsertBalance_Call {
+	return &MockBankRepository_UpsertBalance_Call{Call: _e.mock.On("UpsertBalance", ctx, userID, bankID, currency, amount, at)}
+}
+
+func (_c *MockBankRepository_UpsertBalance_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money, at time.Time)) *MockBankRepository_UpsertBalance_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 domain.Money
+		if args[4] != nil {
+			arg4 = args[4].(domain.Money)
+		}
+		var arg5 time.Time
+		if args[5] != nil {
+			arg5 = args[5].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBankRepository_UpsertBalance_Call) Return(bank domain.Bank, err error) *MockBankRepository_UpsertBalance_Call {
+	_c.Call.Return(bank, err)
+	return _c
+}
+
+func (_c *MockBankRepository_UpsertBalance_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money, at time.Time) (domain.Bank, error)) *MockBankRepository_UpsertBalance_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -39,8 +39,8 @@ func (_m *MockService) EXPECT() *MockService_Expecter {
 }
 
 // Add provides a mock function for the type MockService
-func (_mock *MockService) Add(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error) {
-	ret := _mock.Called(ctx, userID, bankID, amount)
+func (_mock *MockService) Add(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error) {
+	ret := _mock.Called(ctx, userID, bankID, currency, amount)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Add")
@@ -48,16 +48,16 @@ func (_mock *MockService) Add(ctx context.Context, userID domain.UserID, bankID 
 
 	var r0 domain.Bank
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, domain.Money) (domain.Bank, error)); ok {
-		return returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) (domain.Bank, error)); ok {
+		return returnFunc(ctx, userID, bankID, currency, amount)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, domain.Money) domain.Bank); ok {
-		r0 = returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) domain.Bank); ok {
+		r0 = returnFunc(ctx, userID, bankID, currency, amount)
 	} else {
 		r0 = ret.Get(0).(domain.Bank)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, domain.Money) error); ok {
-		r1 = returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, string, domain.Money) error); ok {
+		r1 = returnFunc(ctx, userID, bankID, currency, amount)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -73,12 +73,13 @@ type MockService_Add_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
+//   - currency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Add(ctx interface{}, userID interface{}, bankID interface{}, amount interface{}) *MockService_Add_Call {
-	return &MockService_Add_Call{Call: _e.mock.On("Add", ctx, userID, bankID, amount)}
+func (_e *MockService_Expecter) Add(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}) *MockService_Add_Call {
+	return &MockService_Add_Call{Call: _e.mock.On("Add", ctx, userID, bankID, currency, amount)}
 }
 
-func (_c *MockService_Add_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money)) *MockService_Add_Call {
+func (_c *MockService_Add_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money)) *MockService_Add_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -92,15 +93,20 @@ func (_c *MockService_Add_Call) Run(run func(ctx context.Context, userID domain.
 		if args[2] != nil {
 			arg2 = args[2].(int64)
 		}
-		var arg3 domain.Money
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(domain.Money)
+			arg3 = args[3].(string)
+		}
+		var arg4 domain.Money
+		if args[4] != nil {
+			arg4 = args[4].(domain.Money)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -111,7 +117,7 @@ func (_c *MockService_Add_Call) Return(bank domain.Bank, err error) *MockService
 	return _c
 }
 
-func (_c *MockService_Add_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error)) *MockService_Add_Call {
+func (_c *MockService_Add_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error)) *MockService_Add_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -192,63 +198,69 @@ func (_c *MockService_All_Call) RunAndReturn(run func(ctx context.Context, userI
 	return _c
 }
 
-// ChangeCurrency provides a mock function for the type MockService
-func (_mock *MockService) ChangeCurrency(ctx context.Context, userID domain.UserID, bankID int64, currency string) (domain.Bank, error) {
-	ret := _mock.Called(ctx, userID, bankID, currency)
+// Convert provides a mock function for the type MockService
+func (_mock *MockService) Convert(ctx context.Context, sourceCurrency string, destCurrency string, amount domain.Money) (domain.Money, string, error) {
+	ret := _mock.Called(ctx, sourceCurrency, destCurrency, amount)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ChangeCurrency")
+		panic("no return value specified for Convert")
 	}
 
-	var r0 domain.Bank
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string) (domain.Bank, error)); ok {
-		return returnFunc(ctx, userID, bankID, currency)
+	var r0 domain.Money
+	var r1 string
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, domain.Money) (domain.Money, string, error)); ok {
+		return returnFunc(ctx, sourceCurrency, destCurrency, amount)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string) domain.Bank); ok {
-		r0 = returnFunc(ctx, userID, bankID, currency)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, domain.Money) domain.Money); ok {
+		r0 = returnFunc(ctx, sourceCurrency, destCurrency, amount)
 	} else {
-		r0 = ret.Get(0).(domain.Bank)
+		r0 = ret.Get(0).(domain.Money)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, string) error); ok {
-		r1 = returnFunc(ctx, userID, bankID, currency)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, domain.Money) string); ok {
+		r1 = returnFunc(ctx, sourceCurrency, destCurrency, amount)
 	} else {
-		r1 = ret.Error(1)
+		r1 = ret.Get(1).(string)
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, domain.Money) error); ok {
+		r2 = returnFunc(ctx, sourceCurrency, destCurrency, amount)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
-// MockService_ChangeCurrency_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ChangeCurrency'
-type MockService_ChangeCurrency_Call struct {
+// MockService_Convert_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Convert'
+type MockService_Convert_Call struct {
 	*mock.Call
 }
 
-// ChangeCurrency is a helper method to define mock.On call
+// Convert is a helper method to define mock.On call
 //   - ctx context.Context
-//   - userID domain.UserID
-//   - bankID int64
-//   - currency string
-func (_e *MockService_Expecter) ChangeCurrency(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}) *MockService_ChangeCurrency_Call {
-	return &MockService_ChangeCurrency_Call{Call: _e.mock.On("ChangeCurrency", ctx, userID, bankID, currency)}
+//   - sourceCurrency string
+//   - destCurrency string
+//   - amount domain.Money
+func (_e *MockService_Expecter) Convert(ctx interface{}, sourceCurrency interface{}, destCurrency interface{}, amount interface{}) *MockService_Convert_Call {
+	return &MockService_Convert_Call{Call: _e.mock.On("Convert", ctx, sourceCurrency, destCurrency, amount)}
 }
 
-func (_c *MockService_ChangeCurrency_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string)) *MockService_ChangeCurrency_Call {
+func (_c *MockService_Convert_Call) Run(run func(ctx context.Context, sourceCurrency string, destCurrency string, amount domain.Money)) *MockService_Convert_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 domain.UserID
+		var arg1 string
 		if args[1] != nil {
-			arg1 = args[1].(domain.UserID)
+			arg1 = args[1].(string)
 		}
-		var arg2 int64
+		var arg2 string
 		if args[2] != nil {
-			arg2 = args[2].(int64)
+			arg2 = args[2].(string)
 		}
-		var arg3 string
+		var arg3 domain.Money
 		if args[3] != nil {
-			arg3 = args[3].(string)
+			arg3 = args[3].(domain.Money)
 		}
 		run(
 			arg0,
@@ -260,12 +272,12 @@ func (_c *MockService_ChangeCurrency_Call) Run(run func(ctx context.Context, use
 	return _c
 }
 
-func (_c *MockService_ChangeCurrency_Call) Return(bank domain.Bank, err error) *MockService_ChangeCurrency_Call {
-	_c.Call.Return(bank, err)
+func (_c *MockService_Convert_Call) Return(money domain.Money, s string, err error) *MockService_Convert_Call {
+	_c.Call.Return(money, s, err)
 	return _c
 }
 
-func (_c *MockService_ChangeCurrency_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string) (domain.Bank, error)) *MockService_ChangeCurrency_Call {
+func (_c *MockService_Convert_Call) RunAndReturn(run func(ctx context.Context, sourceCurrency string, destCurrency string, amount domain.Money) (domain.Money, string, error)) *MockService_Convert_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -774,8 +786,8 @@ func (_c *MockService_Rename_Call) RunAndReturn(run func(ctx context.Context, us
 }
 
 // Set provides a mock function for the type MockService
-func (_mock *MockService) Set(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error) {
-	ret := _mock.Called(ctx, userID, bankID, amount)
+func (_mock *MockService) Set(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error) {
+	ret := _mock.Called(ctx, userID, bankID, currency, amount)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Set")
@@ -783,16 +795,16 @@ func (_mock *MockService) Set(ctx context.Context, userID domain.UserID, bankID 
 
 	var r0 domain.Bank
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, domain.Money) (domain.Bank, error)); ok {
-		return returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) (domain.Bank, error)); ok {
+		return returnFunc(ctx, userID, bankID, currency, amount)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, domain.Money) domain.Bank); ok {
-		r0 = returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) domain.Bank); ok {
+		r0 = returnFunc(ctx, userID, bankID, currency, amount)
 	} else {
 		r0 = ret.Get(0).(domain.Bank)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, domain.Money) error); ok {
-		r1 = returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, string, domain.Money) error); ok {
+		r1 = returnFunc(ctx, userID, bankID, currency, amount)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -808,12 +820,13 @@ type MockService_Set_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
+//   - currency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Set(ctx interface{}, userID interface{}, bankID interface{}, amount interface{}) *MockService_Set_Call {
-	return &MockService_Set_Call{Call: _e.mock.On("Set", ctx, userID, bankID, amount)}
+func (_e *MockService_Expecter) Set(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}) *MockService_Set_Call {
+	return &MockService_Set_Call{Call: _e.mock.On("Set", ctx, userID, bankID, currency, amount)}
 }
 
-func (_c *MockService_Set_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money)) *MockService_Set_Call {
+func (_c *MockService_Set_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money)) *MockService_Set_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -827,15 +840,20 @@ func (_c *MockService_Set_Call) Run(run func(ctx context.Context, userID domain.
 		if args[2] != nil {
 			arg2 = args[2].(int64)
 		}
-		var arg3 domain.Money
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(domain.Money)
+			arg3 = args[3].(string)
+		}
+		var arg4 domain.Money
+		if args[4] != nil {
+			arg4 = args[4].(domain.Money)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -846,7 +864,7 @@ func (_c *MockService_Set_Call) Return(bank domain.Bank, err error) *MockService
 	return _c
 }
 
-func (_c *MockService_Set_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error)) *MockService_Set_Call {
+func (_c *MockService_Set_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error)) *MockService_Set_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -978,8 +996,8 @@ func (_c *MockService_SetReferredByIfEmpty_Call) RunAndReturn(run func(ctx conte
 }
 
 // Spend provides a mock function for the type MockService
-func (_mock *MockService) Spend(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error) {
-	ret := _mock.Called(ctx, userID, bankID, amount)
+func (_mock *MockService) Spend(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error) {
+	ret := _mock.Called(ctx, userID, bankID, currency, amount)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Spend")
@@ -987,16 +1005,16 @@ func (_mock *MockService) Spend(ctx context.Context, userID domain.UserID, bankI
 
 	var r0 domain.Bank
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, domain.Money) (domain.Bank, error)); ok {
-		return returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) (domain.Bank, error)); ok {
+		return returnFunc(ctx, userID, bankID, currency, amount)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, domain.Money) domain.Bank); ok {
-		r0 = returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) domain.Bank); ok {
+		r0 = returnFunc(ctx, userID, bankID, currency, amount)
 	} else {
 		r0 = ret.Get(0).(domain.Bank)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, domain.Money) error); ok {
-		r1 = returnFunc(ctx, userID, bankID, amount)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, string, domain.Money) error); ok {
+		r1 = returnFunc(ctx, userID, bankID, currency, amount)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1012,12 +1030,13 @@ type MockService_Spend_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
+//   - currency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Spend(ctx interface{}, userID interface{}, bankID interface{}, amount interface{}) *MockService_Spend_Call {
-	return &MockService_Spend_Call{Call: _e.mock.On("Spend", ctx, userID, bankID, amount)}
+func (_e *MockService_Expecter) Spend(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}) *MockService_Spend_Call {
+	return &MockService_Spend_Call{Call: _e.mock.On("Spend", ctx, userID, bankID, currency, amount)}
 }
 
-func (_c *MockService_Spend_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money)) *MockService_Spend_Call {
+func (_c *MockService_Spend_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money)) *MockService_Spend_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1031,15 +1050,20 @@ func (_c *MockService_Spend_Call) Run(run func(ctx context.Context, userID domai
 		if args[2] != nil {
 			arg2 = args[2].(int64)
 		}
-		var arg3 domain.Money
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(domain.Money)
+			arg3 = args[3].(string)
+		}
+		var arg4 domain.Money
+		if args[4] != nil {
+			arg4 = args[4].(domain.Money)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -1050,7 +1074,7 @@ func (_c *MockService_Spend_Call) Return(bank domain.Bank, err error) *MockServi
 	return _c
 }
 
-func (_c *MockService_Spend_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, amount domain.Money) (domain.Bank, error)) *MockService_Spend_Call {
+func (_c *MockService_Spend_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error)) *MockService_Spend_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1196,8 +1220,8 @@ func (_c *MockService_Total_Call) RunAndReturn(run func(ctx context.Context, use
 }
 
 // Transfer provides a mock function for the type MockService
-func (_mock *MockService) Transfer(ctx context.Context, userID domain.UserID, fromID int64, toID int64, amount domain.Money) (domain.Bank, domain.Bank, error) {
-	ret := _mock.Called(ctx, userID, fromID, toID, amount)
+func (_mock *MockService) Transfer(ctx context.Context, userID domain.UserID, fromID int64, toID int64, sourceCurrency string, destCurrency string, amount domain.Money, confirmedDest domain.Money) (domain.Bank, domain.Bank, error) {
+	ret := _mock.Called(ctx, userID, fromID, toID, sourceCurrency, destCurrency, amount, confirmedDest)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Transfer")
@@ -1206,21 +1230,21 @@ func (_mock *MockService) Transfer(ctx context.Context, userID domain.UserID, fr
 	var r0 domain.Bank
 	var r1 domain.Bank
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, int64, domain.Money) (domain.Bank, domain.Bank, error)); ok {
-		return returnFunc(ctx, userID, fromID, toID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, int64, string, string, domain.Money, domain.Money) (domain.Bank, domain.Bank, error)); ok {
+		return returnFunc(ctx, userID, fromID, toID, sourceCurrency, destCurrency, amount, confirmedDest)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, int64, domain.Money) domain.Bank); ok {
-		r0 = returnFunc(ctx, userID, fromID, toID, amount)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, int64, string, string, domain.Money, domain.Money) domain.Bank); ok {
+		r0 = returnFunc(ctx, userID, fromID, toID, sourceCurrency, destCurrency, amount, confirmedDest)
 	} else {
 		r0 = ret.Get(0).(domain.Bank)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, int64, domain.Money) domain.Bank); ok {
-		r1 = returnFunc(ctx, userID, fromID, toID, amount)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, int64, string, string, domain.Money, domain.Money) domain.Bank); ok {
+		r1 = returnFunc(ctx, userID, fromID, toID, sourceCurrency, destCurrency, amount, confirmedDest)
 	} else {
 		r1 = ret.Get(1).(domain.Bank)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, domain.UserID, int64, int64, domain.Money) error); ok {
-		r2 = returnFunc(ctx, userID, fromID, toID, amount)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, domain.UserID, int64, int64, string, string, domain.Money, domain.Money) error); ok {
+		r2 = returnFunc(ctx, userID, fromID, toID, sourceCurrency, destCurrency, amount, confirmedDest)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -1237,12 +1261,15 @@ type MockService_Transfer_Call struct {
 //   - userID domain.UserID
 //   - fromID int64
 //   - toID int64
+//   - sourceCurrency string
+//   - destCurrency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Transfer(ctx interface{}, userID interface{}, fromID interface{}, toID interface{}, amount interface{}) *MockService_Transfer_Call {
-	return &MockService_Transfer_Call{Call: _e.mock.On("Transfer", ctx, userID, fromID, toID, amount)}
+//   - confirmedDest domain.Money
+func (_e *MockService_Expecter) Transfer(ctx interface{}, userID interface{}, fromID interface{}, toID interface{}, sourceCurrency interface{}, destCurrency interface{}, amount interface{}, confirmedDest interface{}) *MockService_Transfer_Call {
+	return &MockService_Transfer_Call{Call: _e.mock.On("Transfer", ctx, userID, fromID, toID, sourceCurrency, destCurrency, amount, confirmedDest)}
 }
 
-func (_c *MockService_Transfer_Call) Run(run func(ctx context.Context, userID domain.UserID, fromID int64, toID int64, amount domain.Money)) *MockService_Transfer_Call {
+func (_c *MockService_Transfer_Call) Run(run func(ctx context.Context, userID domain.UserID, fromID int64, toID int64, sourceCurrency string, destCurrency string, amount domain.Money, confirmedDest domain.Money)) *MockService_Transfer_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1260,9 +1287,21 @@ func (_c *MockService_Transfer_Call) Run(run func(ctx context.Context, userID do
 		if args[3] != nil {
 			arg3 = args[3].(int64)
 		}
-		var arg4 domain.Money
+		var arg4 string
 		if args[4] != nil {
-			arg4 = args[4].(domain.Money)
+			arg4 = args[4].(string)
+		}
+		var arg5 string
+		if args[5] != nil {
+			arg5 = args[5].(string)
+		}
+		var arg6 domain.Money
+		if args[6] != nil {
+			arg6 = args[6].(domain.Money)
+		}
+		var arg7 domain.Money
+		if args[7] != nil {
+			arg7 = args[7].(domain.Money)
 		}
 		run(
 			arg0,
@@ -1270,6 +1309,9 @@ func (_c *MockService_Transfer_Call) Run(run func(ctx context.Context, userID do
 			arg2,
 			arg3,
 			arg4,
+			arg5,
+			arg6,
+			arg7,
 		)
 	})
 	return _c
@@ -1280,7 +1322,7 @@ func (_c *MockService_Transfer_Call) Return(bank domain.Bank, bank1 domain.Bank,
 	return _c
 }
 
-func (_c *MockService_Transfer_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, fromID int64, toID int64, amount domain.Money) (domain.Bank, domain.Bank, error)) *MockService_Transfer_Call {
+func (_c *MockService_Transfer_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, fromID int64, toID int64, sourceCurrency string, destCurrency string, amount domain.Money, confirmedDest domain.Money) (domain.Bank, domain.Bank, error)) *MockService_Transfer_Call {
 	_c.Call.Return(run)
 	return _c
 }

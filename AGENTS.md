@@ -8,8 +8,8 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 
 | Field | Value |
 | --- | --- |
-| **Current step** | `4.14.1` (todo) |
-| **Last done** | `4.13.3` currency picker |
+| **Current step** | `4.15` (todo) |
+| **Last done** | `4.14.3` FX transfer |
 | **MVP target** | private-use Telegram finance bot in Go + Postgres |
 | **GitHub** | `undochlorine/finbot` exists; do not push unless asked |
 | **Go module** | `finbot` until a remote exists |
@@ -28,6 +28,7 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 7. Do not create a GitHub remote or commit unless the user asks.
 8. Tests: table-driven unit tests for business logic with **mockery on the consumer’s interfaces**. Integration: Postgres (and Redis after `4.2.1`) via Compose locally and GitHub Actions service containers in CI. **Do not hand-write stubs/fakes/spies** for an interface mockery can generate. A custom test double needs a written reason **and explicit user approval**. Plain cases always use mockery. CI: `make test-unit`, `make lint`, `make test-integration`.
 9. Operator-tunable values (TTLs, durations, limits) are environment variables with the default on the config struct (`envDefault`). One variable per kind of data. Do not reuse another entity’s TTL (`BOT_TTL` is only the conversation FSM). Blank or unset keeps the default. Pool sizes and statement timeouts stay code constants.
+10. When the last substep of an umbrella is accepted and the umbrella is marked done, draft a release note — what changed and how to use it — in `en` / `ru` / `uk` / `md`. Show that text and wait for approval. After approval, write it only in `internal/release/note.md`. Each language is its own line `en:`, `ru:`, `uk:`, or `md:`, then the text under that line. Do not copy the note into catalogs or any other file. On startup the bot walks every user once and sends the file in that user's locale. It does not record who received it. A failed send is logged and is not retried. The same file text is not sent again; editing the file is the next release. `RELEASE_NOTE=ignore` or `RELEASE_NOTE=off` skips the broadcast. A file whose whole text is `ignore` or `off` also skips it. A bugfix does not change `note.md`. If told not to send a note, write `ignore` as the whole file.
 
 ## Routing
 
@@ -58,7 +59,7 @@ For `let's move to step X.Y` also read `docs/sdd/requirements.md` and the step f
 | 4.13.1 | persistence, service | `docs/sdd/steps/4.13.1-currency-model.md` |
 | 4.13.2 | telegram, service, persistence | `docs/sdd/steps/4.13.2-currency-display.md` |
 | 4.13.3 | telegram, persistence, service | `docs/sdd/steps/4.13.3-currency-picker.md` |
-| 4.14 | telegram, persistence, service | `docs/sdd/steps/4.14-fx-transfer.md` (umbrella; do not implement — start `4.14.1`) |
+| 4.14 | telegram, persistence, service | `docs/sdd/steps/4.14-fx-transfer.md` (umbrella; done — start `4.15`) |
 | 4.14.1 | service, telegram | `docs/sdd/steps/4.14.1-fx-rates.md` |
 | 4.14.2 | persistence, service, telegram | `docs/sdd/steps/4.14.2-currency-balances.md` |
 | 4.14.3 | telegram, persistence, service | `docs/sdd/steps/4.14.3-fx-transfer.md` |
@@ -74,6 +75,6 @@ Bugfix (not a numbered step): this file + `docs/sdd/requirements.md` + the area 
 
 ## Wake-up
 
-`4.14.1` is next. `Follow AGENTS.md. Let's move to step 4.14.1`.
+`4.15` is next. `Follow AGENTS.md. Let's move to step 4.15`.
 
-FX rate cache only. Several balances per bank are `4.14.2`. Converted `/transfer` is `4.14.3`. Do not start those. Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Currencies and FX). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).
+Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Currencies and FX). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).

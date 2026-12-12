@@ -257,3 +257,57 @@ func TestUserRepositorySetLocale(t *testing.T) {
 		t.Fatalf("got %v, want ErrUserNotFound", err)
 	}
 }
+
+func TestReleaseRecipientsAndClaim(t *testing.T) {
+	db := mustOpenReset(t)
+	users := NewUserRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, err := db.ExecContext(ctx, `TRUNCATE release_broadcast`); err != nil {
+		t.Fatalf("truncate broadcast: %v", err)
+	}
+	if _, err := users.Upsert(ctx, testUser(1, now)); err != nil {
+		t.Fatalf("user 1: %v", err)
+	}
+	second := testUser(2, now)
+	second.Locale = domain.LocaleRU
+	if _, err := users.Upsert(ctx, second); err != nil {
+		t.Fatalf("user 2: %v", err)
+	}
+
+	got, err := users.ReleaseRecipients(ctx)
+	if err != nil {
+		t.Fatalf("recipients: %v", err)
+	}
+	if len(got) != 2 || got[0].ID != 1 || got[1].ID != 2 || got[1].Locale != domain.LocaleRU {
+		t.Fatalf("recipients %+v", got)
+	}
+	claimed, err := users.ClaimRelease(ctx, "abc", now)
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if !claimed {
+		t.Fatal("first claim")
+	}
+	claimed, err = users.ClaimRelease(ctx, "abc", now)
+	if err != nil {
+		t.Fatalf("claim again: %v", err)
+	}
+	if claimed {
+		t.Fatal("same text claimed twice")
+	}
+	got, err = users.ReleaseRecipients(ctx)
+	if err != nil {
+		t.Fatalf("recipients after claim: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("recipients after claim %+v", got)
+	}
+	claimed, err = users.ClaimRelease(ctx, "def", now)
+	if err != nil {
+		t.Fatalf("claim new: %v", err)
+	}
+	if !claimed {
+		t.Fatal("new text")
+	}
+}

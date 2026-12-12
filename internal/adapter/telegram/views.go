@@ -162,7 +162,25 @@ func formatBanks(ctx context.Context, banks []domain.Bank) string {
 }
 
 func bankCard(ctx context.Context, bank domain.Bank) string {
-	return copyFrom(ctx).BankCard(bank.Name, domain.FormatMoney(bank.Balance, bank.Currency), bank.IncludeInTotal)
+	header := copyFrom(ctx).BankHeader(bank.Name, bank.IncludeInTotal)
+	if len(bank.Balances) == 0 {
+		return header
+	}
+	var b strings.Builder
+	b.WriteString(header)
+	for _, bal := range bank.Balances {
+		b.WriteString("\n• ")
+		b.WriteString(domain.FormatMoney(bal.Amount, bal.Currency))
+	}
+	return b.String()
+}
+
+func formatBalanceList(bank domain.Bank) string {
+	parts := make([]string, len(bank.Balances))
+	for i, bal := range bank.Balances {
+		parts[i] = domain.FormatMoney(bal.Amount, bal.Currency)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func moneyLines(totals []domain.CurrencyTotal) []string {

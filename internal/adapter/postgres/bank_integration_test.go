@@ -60,7 +60,6 @@ func TestUsersCannotSeeEachOthersBanks(t *testing.T) {
 			name: "update other user's bank is not found",
 			run: func(t *testing.T, ctx context.Context, banks *BankRepository, a, b domain.Bank) {
 				patch := a
-				patch.Balance = 1
 				patch.UpdatedAt = now.Add(time.Minute)
 				_, err := banks.Update(ctx, b.UserID, patch)
 				if !errors.Is(err, domain.ErrBankNotFound) {
@@ -70,8 +69,10 @@ func TestUsersCannotSeeEachOthersBanks(t *testing.T) {
 				if err != nil {
 					t.Fatalf("owner get: %v", err)
 				}
-				if got.Balance != a.Balance {
-					t.Fatalf("balance changed to %d", got.Balance)
+				gotUSD, _ := got.Amount(domain.CurrencyUSD)
+				wantUSD, _ := a.Amount(domain.CurrencyUSD)
+				if gotUSD != wantUSD {
+					t.Fatalf("balance changed to %d", gotUSD)
 				}
 			},
 		},
@@ -98,8 +99,10 @@ func TestUsersCannotSeeEachOthersBanks(t *testing.T) {
 				if err != nil {
 					t.Fatalf("total b: %v", err)
 				}
-				requireTotal(t, totalA, a.Currency, a.Balance)
-				requireTotal(t, totalB, b.Currency, b.Balance)
+				wantA, _ := a.Amount(domain.CurrencyUSD)
+				wantB, _ := b.Amount(domain.CurrencyUSD)
+				requireTotal(t, totalA, domain.CurrencyUSD, wantA)
+				requireTotal(t, totalB, domain.CurrencyUSD, wantB)
 			},
 		},
 	}
@@ -202,7 +205,8 @@ func TestReopenKeepsData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.Name != "Holiday" || got.Balance != 10000 || !got.IncludeInTotal {
+	gotUSD, _ := got.Amount(domain.CurrencyUSD)
+	if got.Name != "Holiday" || gotUSD != 10000 || !got.IncludeInTotal {
 		t.Fatalf("persisted %+v", got)
 	}
 
@@ -216,8 +220,12 @@ func TestReopenKeepsData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("other list: %v", err)
 	}
-	if len(other) != 1 || other[0].Name != "Holiday" || other[0].Balance != 50 {
+	if len(other) != 1 || other[0].Name != "Holiday" {
 		t.Fatalf("other %+v", other)
+	}
+	otherUSD, _ := other[0].Amount(domain.CurrencyUSD)
+	if otherUSD != 50 {
+		t.Fatalf("other balance %d", otherUSD)
 	}
 	if _, err := banks.GetByID(ctx, 2, holiday.ID); !errors.Is(err, domain.ErrBankNotFound) {
 		t.Fatalf("leaked after reopen: %v", err)
@@ -245,7 +253,6 @@ func TestBankRepositoryCRUD(t *testing.T) {
 
 	created, err := banks.Create(ctx, 1, domain.Bank{
 		Name:           "Live",
-		Balance:        1250,
 		IncludeInTotal: true,
 		CreatedAt:      now,
 		UpdatedAt:      now,
@@ -253,11 +260,16 @@ func TestBankRepositoryCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if created.ID == 0 || created.UserID != 1 || created.Name != "Live" || created.Balance != 1250 {
+	if created.ID == 0 || created.UserID != 1 || created.Name != "Live" || len(created.Balances) != 0 {
 		t.Fatalf("created %+v", created)
 	}
-	if created.Currency != "USD" {
-		t.Fatalf("currency %q, want USD", created.Currency)
+	created, err = banks.UpsertBalance(ctx, 1, created.ID, domain.CurrencyUSD, 1250, now)
+	if err != nil {
+		t.Fatalf("balance: %v", err)
+	}
+	createdUSD, _ := created.Amount(domain.CurrencyUSD)
+	if createdUSD != 1250 {
+		t.Fatalf("stored balance %d", createdUSD)
 	}
 
 	byID, err := banks.GetByID(ctx, 1, created.ID)
@@ -281,14 +293,17 @@ func TestBankRepositoryCRUD(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 
-	if _, err := banks.Create(ctx, 2, domain.Bank{
+	otherBank, err := banks.Create(ctx, 2, domain.Bank{
 		Name:           "Live",
-		Balance:        50,
 		IncludeInTotal: true,
 		CreatedAt:      now,
 		UpdatedAt:      now,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("other user same name: %v", err)
+	}
+	if _, err := banks.UpsertBalance(ctx, 2, otherBank.ID, domain.CurrencyUSD, 50, now); err != nil {
+		t.Fatalf("other balance: %v", err)
 	}
 
 	_, err = banks.GetByID(ctx, 2, created.ID)
@@ -304,14 +319,14 @@ func TestBankRepositoryCRUD(t *testing.T) {
 		t.Fatalf("list %+v", listed)
 	}
 
-	created.Balance = 500
 	created.IncludeInTotal = false
 	created.UpdatedAt = now.Add(time.Minute)
 	updated, err := banks.Update(ctx, 1, created)
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	if updated.Balance != 500 || updated.IncludeInTotal {
+	updatedUSD, _ := updated.Amount(domain.CurrencyUSD)
+	if updatedUSD != 1250 || updated.IncludeInTotal {
 		t.Fatalf("updated %+v", updated)
 	}
 
@@ -419,16 +434,17 @@ func createCurrencyBank(
 	now time.Time,
 ) {
 	t.Helper()
-	_, err := banks.Create(context.Background(), user, domain.Bank{
+	created, err := banks.Create(context.Background(), user, domain.Bank{
 		Name:           name,
-		Balance:        bal,
 		IncludeInTotal: include,
-		Currency:       currency,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	})
 	if err != nil {
 		t.Fatalf("create %q: %v", name, err)
+	}
+	if _, err := banks.UpsertBalance(context.Background(), user, created.ID, currency, bal, now); err != nil {
+		t.Fatalf("balance %q: %v", name, err)
 	}
 }
 

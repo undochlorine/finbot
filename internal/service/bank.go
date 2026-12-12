@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
+	"time"
 
 	"finbot/internal/domain"
 )
@@ -19,6 +19,14 @@ type BankRepository interface {
 	Update(ctx context.Context, userID domain.UserID, bank domain.Bank) (domain.Bank, error)
 	Delete(ctx context.Context, userID domain.UserID, bankID int64) error
 	TotalIncluded(ctx context.Context, userID domain.UserID) ([]domain.CurrencyTotal, error)
+	UpsertBalance(
+		ctx context.Context,
+		userID domain.UserID,
+		bankID int64,
+		currency string,
+		amount domain.Money,
+		at time.Time,
+	) (domain.Bank, error)
 }
 
 func (s *Service) CreateBank(
@@ -48,18 +56,19 @@ func (s *Service) CreateBank(
 	now := s.clock.Now()
 	var bank domain.Bank
 	if err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		var err error
-		bank, err = s.banks.Create(ctx, userID, domain.Bank{
+		created, err := s.banks.Create(ctx, userID, domain.Bank{
 			UserID:         userID,
 			Name:           name,
-			Balance:        0,
 			IncludeInTotal: includeInTotal,
-			Currency:       code,
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		})
 		if err != nil {
 			return fmt.Errorf("insert bank: %w", err)
+		}
+		bank, err = s.banks.UpsertBalance(ctx, userID, created.ID, code, 0, now)
+		if err != nil {
+			return fmt.Errorf("insert balance: %w", err)
 		}
 		if err := s.users.SetLastCurrency(ctx, userID, code, now); err != nil {
 			return fmt.Errorf("set last currency: %w", err)
@@ -75,13 +84,18 @@ func (s *Service) Add(
 	ctx context.Context,
 	userID domain.UserID,
 	bankID int64,
+	currency string,
 	amount domain.Money,
 ) (domain.Bank, error) {
 	if amount < 0 {
 		return domain.Bank{}, domain.ErrInvalidAmount
 	}
-	return s.changeBalance(ctx, userID, domain.OperationAdd, amount, func(ctx context.Context) (domain.Bank, error) {
-		return s.adjust(ctx, userID, bankID, amount)
+	code, err := domain.ParseCurrency(currency)
+	if err != nil {
+		return domain.Bank{}, fmt.Errorf("currency: %w", err)
+	}
+	return s.changeBalance(ctx, userID, domain.OperationAdd, code, amount, func(ctx context.Context) (domain.Bank, error) {
+		return s.shift(ctx, userID, bankID, code, amount, true)
 	})
 }
 
@@ -89,29 +103,37 @@ func (s *Service) Spend(
 	ctx context.Context,
 	userID domain.UserID,
 	bankID int64,
+	currency string,
 	amount domain.Money,
 ) (domain.Bank, error) {
 	if amount < 0 {
 		return domain.Bank{}, domain.ErrInvalidAmount
 	}
-	return s.changeBalance(ctx, userID, domain.OperationSpend, amount, func(ctx context.Context) (domain.Bank, error) {
-		return s.adjust(ctx, userID, bankID, -amount)
-	})
+	code, err := domain.ParseCurrency(currency)
+	if err != nil {
+		return domain.Bank{}, fmt.Errorf("currency: %w", err)
+	}
+	return s.changeBalance(
+		ctx, userID, domain.OperationSpend, code, amount,
+		func(ctx context.Context) (domain.Bank, error) {
+			return s.shift(ctx, userID, bankID, code, -amount, false)
+		},
+	)
 }
 
 func (s *Service) Set(
 	ctx context.Context,
 	userID domain.UserID,
 	bankID int64,
+	currency string,
 	amount domain.Money,
 ) (domain.Bank, error) {
-	return s.changeBalance(ctx, userID, domain.OperationSet, amount, func(ctx context.Context) (domain.Bank, error) {
-		bank, err := s.banks.GetByID(ctx, userID, bankID)
-		if err != nil {
-			return domain.Bank{}, fmt.Errorf("get bank: %w", err)
-		}
-		bank.Balance = amount
-		return s.save(ctx, userID, bank)
+	code, err := domain.ParseCurrency(currency)
+	if err != nil {
+		return domain.Bank{}, fmt.Errorf("currency: %w", err)
+	}
+	return s.changeBalance(ctx, userID, domain.OperationSet, code, amount, func(ctx context.Context) (domain.Bank, error) {
+		return s.put(ctx, userID, bankID, code, amount)
 	})
 }
 
@@ -125,7 +147,7 @@ func (s *Service) Delete(ctx context.Context, userID domain.UserID, bankID int64
 			UserID:    userID,
 			BankID:    ptr(bank.ID),
 			Type:      domain.OperationDelete,
-			Amount:    bank.Balance,
+			Amount:    0,
 			Meta:      bank.Name,
 			CreatedAt: s.clock.Now(),
 		}); err != nil {
@@ -191,81 +213,9 @@ func groupedTotals(rows []domain.CurrencyTotal) []domain.CurrencyTotal {
 	}
 	out := slices.Clone(rows)
 	slices.SortFunc(out, func(a, b domain.CurrencyTotal) int {
-		if rank := currencyRank(a.Currency) - currencyRank(b.Currency); rank != 0 {
-			return rank
-		}
-		return strings.Compare(a.Currency, b.Currency)
+		return domain.CompareCurrency(a.Currency, b.Currency)
 	})
 	return out
-}
-
-const (
-	currencyRankUSD = iota
-	currencyRankEUR
-	currencyRankUSDT
-	currencyRankOther
-)
-
-func currencyRank(code string) int {
-	switch code {
-	case domain.CurrencyUSD:
-		return currencyRankUSD
-	case domain.CurrencyEUR:
-		return currencyRankEUR
-	case domain.CurrencyUSDT:
-		return currencyRankUSDT
-	default:
-		return currencyRankOther
-	}
-}
-
-func (s *Service) ChangeCurrency(
-	ctx context.Context,
-	userID domain.UserID,
-	bankID int64,
-	currency string,
-) (domain.Bank, error) {
-	code, err := domain.ParseCurrency(currency)
-	if err != nil {
-		return domain.Bank{}, fmt.Errorf("currency: %w", err)
-	}
-
-	var updated domain.Bank
-	err = s.tx.InTx(ctx, func(ctx context.Context) error {
-		bank, err := s.banks.GetByID(ctx, userID, bankID)
-		if err != nil {
-			return fmt.Errorf("get bank: %w", err)
-		}
-		if bank.Currency == code {
-			if err := s.users.SetLastCurrency(ctx, userID, code, s.clock.Now()); err != nil {
-				return fmt.Errorf("set last currency: %w", err)
-			}
-			updated = bank
-			return nil
-		}
-		old := bank.Currency
-		bank.Currency = code
-		updated, err = s.save(ctx, userID, bank)
-		if err != nil {
-			return err
-		}
-		if err := s.users.SetLastCurrency(ctx, userID, code, updated.UpdatedAt); err != nil {
-			return fmt.Errorf("set last currency: %w", err)
-		}
-		return s.appendOp(ctx, domain.Operation{
-			UserID:       userID,
-			BankID:       ptr(updated.ID),
-			Type:         domain.OperationCurrency,
-			Amount:       updated.Balance,
-			BalanceAfter: ptr(updated.Balance),
-			Meta:         old + " -> " + code,
-			CreatedAt:    updated.UpdatedAt,
-		})
-	})
-	if err != nil {
-		return domain.Bank{}, fmt.Errorf("change currency: %w", err)
-	}
-	return updated, nil
 }
 
 func (s *Service) Toggle(ctx context.Context, userID domain.UserID, bankID int64) (domain.Bank, error) {
@@ -303,13 +253,12 @@ func (s *Service) Rename(ctx context.Context, userID domain.UserID, bankID int64
 			return err
 		}
 		return s.appendOp(ctx, domain.Operation{
-			UserID:       userID,
-			BankID:       ptr(updated.ID),
-			Type:         domain.OperationRename,
-			Amount:       0,
-			BalanceAfter: ptr(updated.Balance),
-			Meta:         oldName + " -> " + newName,
-			CreatedAt:    updated.UpdatedAt,
+			UserID:    userID,
+			BankID:    ptr(updated.ID),
+			Type:      domain.OperationRename,
+			Amount:    0,
+			Meta:      oldName + " -> " + newName,
+			CreatedAt: updated.UpdatedAt,
 		})
 	})
 	if err != nil {
@@ -318,91 +267,51 @@ func (s *Service) Rename(ctx context.Context, userID domain.UserID, bankID int64
 	return updated, nil
 }
 
-func (s *Service) Transfer(
-	ctx context.Context,
-	userID domain.UserID,
-	fromID, toID int64,
-	amount domain.Money,
-) (domain.Bank, domain.Bank, error) {
-	if amount <= 0 {
-		return domain.Bank{}, domain.Bank{}, domain.ErrInvalidAmount
-	}
-	if fromID == toID {
-		return domain.Bank{}, domain.Bank{}, domain.ErrSameBank
-	}
-
-	var from, to domain.Bank
-	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		lowID, highID := fromID, toID
-		if toID < fromID {
-			lowID, highID = toID, fromID
-		}
-		low, err := s.banks.GetByID(ctx, userID, lowID)
-		if err != nil {
-			return wrapGetBank(lowID, fromID, err)
-		}
-		high, err := s.banks.GetByID(ctx, userID, highID)
-		if err != nil {
-			return wrapGetBank(highID, fromID, err)
-		}
-		if fromID == lowID {
-			from, to = low, high
-		} else {
-			from, to = high, low
-		}
-		if from.Currency != to.Currency {
-			return domain.ErrCurrencyMismatch
-		}
-		fromBal, err := addMoney(from.Balance, -amount)
-		if err != nil {
-			return err
-		}
-		toBal, err := addMoney(to.Balance, amount)
-		if err != nil {
-			return err
-		}
-		from.Balance = fromBal
-		from, err = s.save(ctx, userID, from)
-		if err != nil {
-			return err
-		}
-		to.Balance = toBal
-		to, err = s.save(ctx, userID, to)
-		if err != nil {
-			return err
-		}
-		return s.appendOp(ctx, domain.Operation{
-			UserID:       userID,
-			BankID:       ptr(from.ID),
-			Type:         domain.OperationTransfer,
-			Amount:       amount,
-			BalanceAfter: ptr(from.Balance),
-			Meta:         strconv.FormatInt(to.ID, 10),
-			CreatedAt:    from.UpdatedAt,
-		})
-	})
-	if err != nil {
-		return domain.Bank{}, domain.Bank{}, fmt.Errorf("transfer: %w", err)
-	}
-	return from, to, nil
-}
-
-func (s *Service) adjust(
+func (s *Service) shift(
 	ctx context.Context,
 	userID domain.UserID,
 	bankID int64,
+	code string,
 	delta domain.Money,
+	createMissing bool,
 ) (domain.Bank, error) {
 	bank, err := s.banks.GetByID(ctx, userID, bankID)
 	if err != nil {
 		return domain.Bank{}, fmt.Errorf("get bank: %w", err)
 	}
-	sum, err := addMoney(bank.Balance, delta)
+	current, ok := bank.Amount(code)
+	if !ok {
+		if !createMissing {
+			return domain.Bank{}, domain.ErrCurrencyNotInBank
+		}
+		current = 0
+	}
+	next, err := addMoney(current, delta)
 	if err != nil {
 		return domain.Bank{}, err
 	}
-	bank.Balance = sum
-	return s.save(ctx, userID, bank)
+	updated, err := s.banks.UpsertBalance(ctx, userID, bankID, code, next, s.clock.Now())
+	if err != nil {
+		return domain.Bank{}, fmt.Errorf("upsert balance: %w", err)
+	}
+	return updated, nil
+}
+
+func (s *Service) put(
+	ctx context.Context,
+	userID domain.UserID,
+	bankID int64,
+	code string,
+	amount domain.Money,
+) (domain.Bank, error) {
+	if _, err := s.banks.GetByID(ctx, userID, bankID); err != nil {
+		return domain.Bank{}, fmt.Errorf("get bank: %w", err)
+	}
+	updated, err := s.banks.UpsertBalance(ctx, userID, bankID, code, amount, s.clock.Now())
+	if err != nil {
+		return domain.Bank{}, fmt.Errorf("upsert balance: %w", err)
+	}
+	return updated, nil
 }
 
 func (s *Service) save(ctx context.Context, userID domain.UserID, bank domain.Bank) (domain.Bank, error) {
@@ -427,6 +336,7 @@ func (s *Service) changeBalance(
 	ctx context.Context,
 	userID domain.UserID,
 	typ domain.OperationType,
+	code string,
 	amount domain.Money,
 	mutate func(ctx context.Context) (domain.Bank, error),
 ) (domain.Bank, error) {
@@ -437,12 +347,17 @@ func (s *Service) changeBalance(
 		if err != nil {
 			return err
 		}
+		if err := s.users.SetLastCurrency(ctx, userID, code, updated.UpdatedAt); err != nil {
+			return fmt.Errorf("set last currency: %w", err)
+		}
+		after, _ := updated.Amount(code)
 		return s.appendOp(ctx, domain.Operation{
 			UserID:       userID,
 			BankID:       ptr(updated.ID),
 			Type:         typ,
 			Amount:       amount,
-			BalanceAfter: ptr(updated.Balance),
+			BalanceAfter: ptr(after),
+			Currency:     code,
 			Meta:         updated.Name,
 			CreatedAt:    updated.UpdatedAt,
 		})

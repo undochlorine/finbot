@@ -6,11 +6,17 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math/big"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/mock"
+
+	"finbot/internal/adapter/clock"
 	"finbot/internal/domain"
+	"finbot/internal/service"
+	"finbot/internal/service/mocks"
 )
 
 func TestCreateBankStoresChosenCurrency(t *testing.T) {
@@ -24,14 +30,16 @@ func TestCreateBankStoresChosenCurrency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if bank.Currency != "UAH" {
-		t.Fatalf("currency %q, want UAH", bank.Currency)
+	amount, ok := bank.Amount("UAH")
+	if !ok || amount != 0 {
+		t.Fatalf("stored %+v", bank)
 	}
 	got, err := NewBankRepository(db).GetByID(ctx, 1, bank.ID)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.Currency != "UAH" || got.Balance != 0 {
+	amount, ok = got.Amount("UAH")
+	if !ok || amount != 0 {
 		t.Fatalf("stored %+v", got)
 	}
 	user, err := NewUserRepository(db).Get(ctx, 1)
@@ -58,8 +66,8 @@ func TestCreateEmptyCurrencyDefaultsUSD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if got.Currency != "USD" {
-		t.Fatalf("currency %q, want USD", got.Currency)
+	if len(got.Balances) != 0 {
+		t.Fatalf("create stored balances %+v", got.Balances)
 	}
 }
 
@@ -74,39 +82,40 @@ func TestAddSpendSetAndDeleteWriteOperations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := svc.Add(ctx, 1, bank.ID, 2500); err != nil {
+	if _, err := svc.Add(ctx, 1, bank.ID, domain.CurrencyUSD, 2500); err != nil {
 		t.Fatalf("add: %v", err)
 	}
-	assertOp(t, db, "add", 2500, 2500, true, bank.ID, true, "Live")
+	assertOp(t, db, "add", 2500, 2500, true, bank.ID, true, domain.CurrencyUSD, "Live")
 
-	if _, err := svc.Spend(ctx, 1, bank.ID, 500); err != nil {
+	if _, err := svc.Spend(ctx, 1, bank.ID, domain.CurrencyUSD, 500); err != nil {
 		t.Fatalf("spend: %v", err)
 	}
-	assertOp(t, db, "spend", 500, 2000, true, bank.ID, true, "Live")
+	assertOp(t, db, "spend", 500, 2000, true, bank.ID, true, domain.CurrencyUSD, "Live")
 
-	if _, err := svc.Set(ctx, 1, bank.ID, 1000); err != nil {
+	if _, err := svc.Set(ctx, 1, bank.ID, domain.CurrencyUSD, 1000); err != nil {
 		t.Fatalf("set: %v", err)
 	}
-	assertOp(t, db, "set", 1000, 1000, true, bank.ID, true, "Live")
+	assertOp(t, db, "set", 1000, 1000, true, bank.ID, true, domain.CurrencyUSD, "Live")
 
 	if err := svc.Delete(ctx, 1, bank.ID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
 	var (
-		typ    string
-		amount int64
-		after  sql.NullInt64
-		bankID sql.NullInt64
-		meta   sql.NullString
+		typ      string
+		amount   int64
+		after    sql.NullInt64
+		bankID   sql.NullInt64
+		meta     sql.NullString
+		currency sql.NullString
 	)
 	if err := db.QueryRowContext(ctx, `
-		SELECT type, amount_cents, balance_after_cents, bank_id, meta
-		FROM operations WHERE type = 'delete'`).Scan(&typ, &amount, &after, &bankID, &meta); err != nil {
+		SELECT type, amount_cents, balance_after_cents, bank_id, meta, currency
+		FROM operations WHERE type = 'delete'`).Scan(&typ, &amount, &after, &bankID, &meta, &currency); err != nil {
 		t.Fatalf("delete row: %v", err)
 	}
-	if typ != "delete" || amount != 1000 || after.Valid {
-		t.Fatalf("delete op type=%s amount=%d after=%v", typ, amount, after)
+	if typ != "delete" || amount != 0 || after.Valid || currency.Valid {
+		t.Fatalf("delete op type=%s amount=%d after=%v currency=%v", typ, amount, after, currency)
 	}
 	if bankID.Valid {
 		t.Fatalf("delete bank_id should be null after cascade, got %v", bankID.Int64)
@@ -138,7 +147,7 @@ func TestRenameWritesOperation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := svc.Add(ctx, 1, holiday.ID, 2500); err != nil {
+	if _, err := svc.Add(ctx, 1, holiday.ID, domain.CurrencyUSD, 2500); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	gifts, err := svc.CreateBank(ctx, 1, "Gifts", false, domain.CurrencyUSD)
@@ -150,11 +159,12 @@ func TestRenameWritesOperation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("recase: %v", err)
 	}
-	if renamed.Name != "holiday" || renamed.Balance != 2500 {
+	renamedUSD, _ := renamed.Amount(domain.CurrencyUSD)
+	if renamed.Name != "holiday" || renamedUSD != 2500 {
 		t.Fatalf("recase %+v", renamed)
 	}
 
-	assertOp(t, db, "rename", 0, 2500, true, holiday.ID, true, "Holiday -> holiday")
+	assertOp(t, db, "rename", 0, 0, false, holiday.ID, true, "", "Holiday -> holiday")
 
 	if _, err := svc.Rename(ctx, 1, holiday.ID, "gifts"); !errors.Is(err, domain.ErrBankNameTaken) {
 		t.Fatalf("taken: %v", err)
@@ -194,7 +204,7 @@ func TestTransferWritesOneOperation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create holiday: %v", err)
 	}
-	if _, err := svc.Add(ctx, 1, holiday.ID, 5000); err != nil {
+	if _, err := svc.Add(ctx, 1, holiday.ID, domain.CurrencyUSD, 5000); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	gifts, err := svc.CreateBank(ctx, 1, "Gifts", false, domain.CurrencyUSD)
@@ -202,15 +212,17 @@ func TestTransferWritesOneOperation(t *testing.T) {
 		t.Fatalf("create gifts: %v", err)
 	}
 
-	from, to, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, 2500)
+	from, to, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.CurrencyUSD, 2500, 0)
 	if err != nil {
 		t.Fatalf("transfer: %v", err)
 	}
-	if from.Balance != 2500 || to.Balance != 2500 {
-		t.Fatalf("balances from=%d to=%d", from.Balance, to.Balance)
+	fromUSD, _ := from.Amount(domain.CurrencyUSD)
+	toUSD, _ := to.Amount(domain.CurrencyUSD)
+	if fromUSD != 2500 || toUSD != 2500 {
+		t.Fatalf("balances from=%d to=%d", fromUSD, toUSD)
 	}
 
-	assertOp(t, db, "transfer", 2500, 2500, true, holiday.ID, true, strconv.FormatInt(gifts.ID, 10))
+	assertOp(t, db, "transfer", 2500, 2500, true, holiday.ID, true, domain.CurrencyUSD, strconv.FormatInt(gifts.ID, 10))
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM operations WHERE type = 'transfer'`).Scan(&n); err != nil {
 		t.Fatalf("count: %v", err)
@@ -218,11 +230,12 @@ func TestTransferWritesOneOperation(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("transfer ops %d, want 1", n)
 	}
+	assertFXColumns(t, db, false, "", 0, "")
 
-	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, holiday.ID, 100); !errors.Is(err, domain.ErrSameBank) {
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, holiday.ID, domain.CurrencyUSD, domain.CurrencyUSD, 100, 0); !errors.Is(err, domain.ErrSameBank) {
 		t.Fatalf("same bank: %v", err)
 	}
-	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, 0); !errors.Is(err, domain.ErrInvalidAmount) {
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.CurrencyUSD, 0, 0); !errors.Is(err, domain.ErrInvalidAmount) {
 		t.Fatalf("zero: %v", err)
 	}
 
@@ -234,8 +247,8 @@ func TestTransferWritesOneOperation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get to: %v", err)
 	}
-	if gotFrom.Balance != 2500 || gotTo.Balance != 2500 {
-		t.Fatalf("rejected transfer changed balances from=%d to=%d", gotFrom.Balance, gotTo.Balance)
+	if usdOf(gotFrom) != 2500 || usdOf(gotTo) != 2500 {
+		t.Fatalf("rejected transfer changed balances from=%d to=%d", usdOf(gotFrom), usdOf(gotTo))
 	}
 }
 
@@ -273,37 +286,37 @@ func TestMutatorsRollBackWhenAppendFails(t *testing.T) {
 		}
 	})
 
-	if _, err := svc.Add(ctx, 1, bank.ID, 2500); err == nil {
+	if _, err := svc.Add(ctx, 1, bank.ID, domain.CurrencyUSD, 2500); err == nil {
 		t.Fatal("add: want error")
 	}
 	got, err := NewBankRepository(db).GetByID(ctx, 1, bank.ID)
 	if err != nil {
 		t.Fatalf("get after add: %v", err)
 	}
-	if got.Balance != 0 {
-		t.Fatalf("add left balance %d", got.Balance)
+	if usdOf(got) != 0 {
+		t.Fatalf("add left balance %d", usdOf(got))
 	}
 
-	if _, err := svc.Spend(ctx, 1, bank.ID, 100); err == nil {
+	if _, err := svc.Spend(ctx, 1, bank.ID, domain.CurrencyUSD, 100); err == nil {
 		t.Fatal("spend: want error")
 	}
 	got, err = NewBankRepository(db).GetByID(ctx, 1, bank.ID)
 	if err != nil {
 		t.Fatalf("get after spend: %v", err)
 	}
-	if got.Balance != 0 {
-		t.Fatalf("spend left balance %d", got.Balance)
+	if usdOf(got) != 0 {
+		t.Fatalf("spend left balance %d", usdOf(got))
 	}
 
-	if _, err := svc.Set(ctx, 1, bank.ID, 100); err == nil {
+	if _, err := svc.Set(ctx, 1, bank.ID, domain.CurrencyUSD, 100); err == nil {
 		t.Fatal("set: want error")
 	}
 	got, err = NewBankRepository(db).GetByID(ctx, 1, bank.ID)
 	if err != nil {
 		t.Fatalf("get after set: %v", err)
 	}
-	if got.Balance != 0 {
-		t.Fatalf("set left balance %d", got.Balance)
+	if usdOf(got) != 0 {
+		t.Fatalf("set left balance %d", usdOf(got))
 	}
 
 	if err := svc.Delete(ctx, 1, bank.ID); err == nil {
@@ -328,22 +341,22 @@ func TestMutatorsRollBackWhenAppendFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create gifts: %v", err)
 	}
-	if _, _, err := svc.Transfer(ctx, 1, bank.ID, other.ID, 100); err == nil {
+	if _, _, err := svc.Transfer(ctx, 1, bank.ID, other.ID, domain.CurrencyUSD, domain.CurrencyUSD, 100, 0); err == nil {
 		t.Fatal("transfer: want error")
 	}
 	got, err = NewBankRepository(db).GetByID(ctx, 1, bank.ID)
 	if err != nil {
 		t.Fatalf("get after transfer: %v", err)
 	}
-	if got.Balance != 0 {
-		t.Fatalf("transfer left balance %d", got.Balance)
+	if usdOf(got) != 0 {
+		t.Fatalf("transfer left balance %d", usdOf(got))
 	}
 	got, err = NewBankRepository(db).GetByID(ctx, 1, other.ID)
 	if err != nil {
 		t.Fatalf("get to after transfer: %v", err)
 	}
-	if got.Balance != 0 {
-		t.Fatalf("transfer credited to %d", got.Balance)
+	if usdOf(got) != 0 {
+		t.Fatalf("transfer credited to %d", usdOf(got))
 	}
 }
 
@@ -355,20 +368,24 @@ func assertOp(
 	afterValid bool,
 	bankID int64,
 	bankValid bool,
+	currency string,
 	meta string,
 ) {
 	t.Helper()
 	var (
-		gotType   string
-		gotAmount int64
-		gotAfter  sql.NullInt64
-		gotBank   sql.NullInt64
-		gotMeta   sql.NullString
+		gotType     string
+		gotAmount   int64
+		gotAfter    sql.NullInt64
+		gotBank     sql.NullInt64
+		gotMeta     sql.NullString
+		gotCurrency sql.NullString
 	)
 	if err := db.QueryRowContext(context.Background(), `
-		SELECT type, amount_cents, balance_after_cents, bank_id, meta
+		SELECT type, amount_cents, balance_after_cents, bank_id, meta, currency
 		FROM operations WHERE type = $1
-		ORDER BY id DESC LIMIT 1`, typ).Scan(&gotType, &gotAmount, &gotAfter, &gotBank, &gotMeta); err != nil {
+		ORDER BY id DESC LIMIT 1`, typ).Scan(
+		&gotType, &gotAmount, &gotAfter, &gotBank, &gotMeta, &gotCurrency,
+	); err != nil {
 		t.Fatalf("%s row: %v", typ, err)
 	}
 	if gotType != typ || gotAmount != amount || gotAfter.Valid != afterValid {
@@ -383,77 +400,95 @@ func assertOp(
 	if !gotMeta.Valid || gotMeta.String != meta {
 		t.Fatalf("%s meta %+v, want %q", typ, gotMeta, meta)
 	}
+	if currency == "" {
+		if gotCurrency.Valid {
+			t.Fatalf("%s currency %+v, want NULL", typ, gotCurrency)
+		}
+		return
+	}
+	if !gotCurrency.Valid || gotCurrency.String != currency {
+		t.Fatalf("%s currency %+v, want %q", typ, gotCurrency, currency)
+	}
 }
 
-func TestChangeCurrencyKeepsCents(t *testing.T) {
+func TestTransferFXStoresColumns(t *testing.T) {
 	db := mustOpenReset(t)
 	ctx := context.Background()
-	svc := testService(db, "EUR")
+	rates := mocks.NewMockRateProvider(t)
+	rates.EXPECT().Quote(mock.Anything, domain.CurrencyUSD, "UAH").Return(domain.RateQuote{
+		From: domain.CurrencyUSD, To: "UAH", DestPerSource: big.NewRat(30, 1),
+	}, nil).Once()
+	rates.EXPECT().Quote(mock.Anything, domain.CurrencyUSD, "PLN").Return(domain.RateQuote{
+		From: domain.CurrencyUSD, To: "PLN", DestPerSource: big.NewRat(4, 1),
+	}, nil).Once()
+	svc := service.New(
+		NewBankRepository(db),
+		NewUserRepository(db),
+		NewOperationRepository(db),
+		NewTransactor(db),
+		clock.New(),
+		service.Config{
+			Trial:   service.TrialConfig{Duration: time.Hour.String()},
+			Default: service.DefaultConfig{Currency: domain.CurrencyUSD},
+		},
+		rates,
+	)
 	if _, err := svc.UpsertUser(ctx, 1, "alice"); err != nil {
 		t.Fatalf("user: %v", err)
 	}
-	if _, err := svc.UpsertUser(ctx, 2, "bob"); err != nil {
-		t.Fatalf("other: %v", err)
-	}
-	bank, err := svc.CreateBank(ctx, 1, "Holiday", true, domain.CurrencyUSD)
+	holiday, err := svc.CreateBank(ctx, 1, "Holiday", true, domain.CurrencyUSD)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := svc.Add(ctx, 1, bank.ID, 10000); err != nil {
+	if _, err := svc.Add(ctx, 1, holiday.ID, domain.CurrencyUSD, 10000); err != nil {
 		t.Fatalf("add: %v", err)
 	}
-
-	changed, err := svc.ChangeCurrency(ctx, 1, bank.ID, "uah")
+	gifts, err := svc.CreateBank(ctx, 1, "Gifts", false, domain.CurrencyEUR)
 	if err != nil {
-		t.Fatalf("change: %v", err)
-	}
-	if changed.Currency != "UAH" || changed.Balance != 10000 {
-		t.Fatalf("changed %+v", changed)
-	}
-	got, err := NewBankRepository(db).GetByID(ctx, 1, bank.ID)
-	if err != nil {
-		t.Fatalf("get: %v", err)
-	}
-	if got.Currency != "UAH" || got.Balance != 10000 {
-		t.Fatalf("stored %+v", got)
-	}
-	user, err := NewUserRepository(db).Get(ctx, 1)
-	if err != nil {
-		t.Fatalf("user: %v", err)
-	}
-	if user.LastCurrency != "UAH" {
-		t.Fatalf("last_currency %q", user.LastCurrency)
-	}
-	assertOp(t, db, "currency", 10000, 10000, true, bank.ID, true, "USD -> UAH")
-
-	if _, err := svc.ChangeCurrency(ctx, 1, bank.ID, "UAH"); err != nil {
-		t.Fatalf("same code: %v", err)
-	}
-	var n int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM operations WHERE type = 'currency'`).Scan(&n); err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	if n != 1 {
-		t.Fatalf("currency ops %d, want 1", n)
-	}
-	user, err = NewUserRepository(db).Get(ctx, 1)
-	if err != nil {
-		t.Fatalf("user again: %v", err)
-	}
-	if user.LastCurrency != "UAH" {
-		t.Fatalf("last after same code %q", user.LastCurrency)
+		t.Fatalf("create gifts: %v", err)
 	}
 
-	if _, err := svc.ChangeCurrency(ctx, 2, bank.ID, domain.CurrencyEUR); !errors.Is(err, domain.ErrBankNotFound) {
-		t.Fatalf("other user: %v", err)
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, "UAH", 1000, 30000); err != nil {
+		t.Fatalf("cross currency: %v", err)
 	}
-	got, err = NewBankRepository(db).GetByID(ctx, 1, bank.ID)
+	assertOp(t, db, "transfer", 1000, 9000, true, holiday.ID, true, domain.CurrencyUSD, strconv.FormatInt(gifts.ID, 10))
+	assertFXColumns(t, db, true, "UAH", 30000, "30")
+
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, holiday.ID, domain.CurrencyUSD, "PLN", 1000, 4000); err != nil {
+		t.Fatalf("same bank: %v", err)
+	}
+	assertOp(t, db, "transfer", 1000, 8000, true, holiday.ID, true, domain.CurrencyUSD, strconv.FormatInt(holiday.ID, 10))
+	assertFXColumns(t, db, true, "PLN", 4000, "4")
+}
+
+func assertFXColumns(t *testing.T, db *sql.DB, set bool, currency string, cents int64, rate string) {
+	t.Helper()
+	var (
+		destCurrency sql.NullString
+		destAmount   sql.NullInt64
+		fxRate       sql.NullString
+	)
+	err := db.QueryRowContext(context.Background(), `
+		SELECT dest_currency, dest_amount_cents, fx_rate
+		FROM operations WHERE type = 'transfer'
+		ORDER BY id DESC LIMIT 1`).Scan(&destCurrency, &destAmount, &fxRate)
 	if err != nil {
-		t.Fatalf("get after other: %v", err)
+		t.Fatalf("fx columns: %v", err)
 	}
-	if got.Currency != "UAH" || got.Balance != 10000 {
-		t.Fatalf("other user wrote %+v", got)
+	if !set {
+		if destCurrency.Valid || destAmount.Valid || fxRate.Valid {
+			t.Fatalf("fx columns set: currency=%v amount=%v rate=%v", destCurrency, destAmount, fxRate)
+		}
+		return
 	}
+	if !destCurrency.Valid || destCurrency.String != currency || !destAmount.Valid || destAmount.Int64 != cents || !fxRate.Valid || fxRate.String != rate {
+		t.Fatalf("fx columns currency=%v amount=%v rate=%v", destCurrency, destAmount, fxRate)
+	}
+}
+
+func usdOf(bank domain.Bank) domain.Money {
+	amount, _ := bank.Amount(domain.CurrencyUSD)
+	return amount
 }
 
 func timeNowTruncated() time.Time {

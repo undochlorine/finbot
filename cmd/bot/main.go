@@ -11,11 +11,13 @@ import (
 	"time"
 
 	"finbot/internal/adapter/clock"
+	"finbot/internal/adapter/fx"
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/adapter/telegram"
 	"finbot/internal/config"
 	"finbot/internal/domain"
+	"finbot/internal/release"
 	"finbot/internal/service"
 )
 
@@ -65,13 +67,19 @@ func run(ctx context.Context) error {
 	}()
 
 	clk := clock.New()
+	users := postgres.NewUserRepository(db)
+	rates, err := fx.New(cfg.FX, cache, &http.Client{})
+	if err != nil {
+		return fmt.Errorf("fx: %w", err)
+	}
 	svc := service.New(
 		postgres.NewBankRepository(db),
-		postgres.NewUserRepository(db),
+		users,
 		postgres.NewOperationRepository(db),
 		postgres.NewTransactor(db),
 		clk,
 		cfg.Service,
+		rates,
 	)
 
 	b, err := telegram.New(
@@ -86,6 +94,7 @@ func run(ctx context.Context) error {
 	if cfg.Admin.ID != 0 {
 		b.SetAdmin(domain.UserID(cfg.Admin.ID), b)
 	}
+	go release.Broadcast(ctx, users, b, cfg.Release.Note)
 
 	b.Start(ctx)
 	return nil

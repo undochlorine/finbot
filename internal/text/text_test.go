@@ -38,7 +38,6 @@ func TestHelpListsMVPCommands(t *testing.T) {
 		{"/bank", CmdDescBank},
 		{"/toggle", CmdDescToggle},
 		{"/rename", CmdDescRename},
-		{"/currency", CmdDescCurrency},
 		{"/transfer", CmdDescTransfer},
 		{"/banks", CmdDescBanks},
 		{"/total", CmdDescTotal},
@@ -106,11 +105,8 @@ func TestHelpMentionsCommandShortcuts(t *testing.T) {
 	if !strings.Contains(Help, "/rename Holiday Trips") {
 		t.Fatal("help should show a /rename old-new shortcut")
 	}
-	if !strings.Contains(Help, "/currency Holiday") {
-		t.Fatal("help should show a /currency shortcut")
-	}
-	if !strings.Contains(Help, "/currency Holiday UAH") {
-		t.Fatal("help should show a /currency code shortcut")
+	if strings.Contains(Help, "/currency") {
+		t.Fatal("help should not list /currency")
 	}
 	if !strings.Contains(Help, "/transfer Holiday Gifts 50") {
 		t.Fatal("help should show a /transfer shortcut")
@@ -137,11 +133,6 @@ func TestOutcomeEmojis(t *testing.T) {
 			name: "bank created excluded",
 			got:  BankCreated("Gifts", "UAH", false),
 			want: "✅ Created bank \"Gifts\" in UAH. It does not count toward your total.",
-		},
-		{
-			name: "currency changed",
-			got:  CurrencyChanged("Holiday", "UAH", "100.00 UAH"),
-			want: "✅ \"Holiday\" now uses UAH. Balance is 100.00 UAH.",
 		},
 		{
 			name: "added",
@@ -215,7 +206,6 @@ func TestQuietCopyHasNoEmoji(t *testing.T) {
 		{name: "cmd desc bank", got: CmdDescBank},
 		{name: "cmd desc toggle", got: CmdDescToggle},
 		{name: "cmd desc rename", got: CmdDescRename},
-		{name: "cmd desc currency", got: CmdDescCurrency},
 		{name: "cmd desc transfer", got: CmdDescTransfer},
 		{name: "cmd desc banks", got: CmdDescBanks},
 		{name: "cmd desc total", got: CmdDescTotal},
@@ -226,9 +216,10 @@ func TestQuietCopyHasNoEmoji(t *testing.T) {
 		{name: "new bank ask include", got: NewBankAskInclude},
 		{name: "ask currency", got: AskCurrency},
 		{name: "invalid currency", got: InvalidCurrency},
-		{name: "currency already", got: CurrencyAlready("Holiday", "$")},
-		{name: "ask currency confirm", got: AskCurrencyConfirm("Holiday", "$100.00", "100.00 UAH")},
-		{name: "currency kept", got: CurrencyKept("$")},
+		{name: "ask add currency", got: AskAddCurrency("Holiday")},
+		{name: "ask spend currency", got: AskSpendCurrency("Holiday")},
+		{name: "ask set currency", got: AskSetCurrency("Holiday")},
+		{name: "missing currency", got: CurrencyNotInBank("Holiday", "PLN")},
 		{name: "invalid bank name", got: InvalidBankName},
 		{name: "something went wrong", got: SomethingWentWrong},
 		{name: "no banks", got: NoBanks},
@@ -252,7 +243,6 @@ func TestQuietCopyHasNoEmoji(t *testing.T) {
 		{name: "ask transfer to", got: AskTransferTo("Holiday")},
 		{name: "ask transfer amount", got: AskTransferAmount("Holiday", "Gifts", "$")},
 		{name: "same bank", got: SameBank},
-		{name: "currency mismatch", got: CurrencyMismatch},
 		{name: "ask language", got: AskLanguage},
 	}
 	for _, tt := range tests {
@@ -339,9 +329,11 @@ func TestMoneyCopy(t *testing.T) {
 		{name: "ask transfer to", got: AskTransferTo("Holiday"), want: []string{"Holiday", "to"}},
 		{name: "ask transfer amount", got: AskTransferAmount("Holiday", "Gifts", "$"), want: []string{"Holiday", "Gifts", "($)"}},
 		{name: "same bank", got: SameBank, want: []string{"different"}},
-		{name: "currency mismatch", got: CurrencyMismatch, want: []string{"currenc"}},
-		{name: "bank included", got: BankCard("Holiday", "50.00", true), want: []string{"Holiday", "50.00", "in total"}},
-		{name: "bank excluded", got: BankCard("Gifts", "12.50", false), want: []string{"Gifts", "12.50", "not in total"}},
+		{name: "ask add currency", got: AskAddCurrency("Holiday"), want: []string{"Holiday", "UAH"}},
+		{name: "ask spend currency", got: AskSpendCurrency("Holiday"), want: []string{"Holiday"}},
+		{name: "missing currency", got: CurrencyNotInBank("Holiday", "PLN"), want: []string{"Holiday", "PLN"}},
+		{name: "bank included", got: BankHeader("Holiday", true), want: []string{"Holiday", "in total"}},
+		{name: "bank excluded", got: BankHeader("Gifts", false), want: []string{"Gifts", "not in total"}},
 		{
 			name: "toggled in",
 			got:  Toggled("Gifts", "12.50", true),
@@ -408,6 +400,19 @@ func TestTotalHeadings(t *testing.T) {
 	}
 }
 
+func TestConfirmTransferCopy(t *testing.T) {
+	got := ConfirmTransfer("$10.00", "A", "B", "300.00 UAH", "30")
+	want := `A transfer of $10.00 from "A" to "B" will be 300.00 UAH, based on an exchange rate of 1:30. Confirm?`
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+	got = ConfirmConvert("$10.00", "Travelling", "40.00 PLN", "4")                                            //nolint:misspell // specified example
+	want = `Converting $10.00 in "Travelling" will add 40.00 PLN, based on an exchange rate of 1:4. Confirm?` //nolint:misspell // specified example
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestCatalogsCompleteAndDistinct(t *testing.T) {
 	enCat := For(domain.LocaleEN)
 	for _, locale := range []string{domain.LocaleEN, domain.LocaleRU, domain.LocaleUK, domain.LocaleMD} {
@@ -421,7 +426,7 @@ func TestCatalogsCompleteAndDistinct(t *testing.T) {
 		}
 		for _, cmd := range []string{
 			"/start", "/help", "/language", "/newbank", "/add", "/spend", "/set",
-			"/delete", "/bank", "/toggle", "/rename", "/currency", "/transfer", "/banks",
+			"/delete", "/bank", "/toggle", "/rename", "/transfer", "/banks",
 			"/total", "/all", "/cancel", "/feedback",
 		} {
 			if !strings.Contains(c.Help, cmd) {
