@@ -9,6 +9,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"finbot/internal/domain"
+	"finbot/internal/service"
 )
 
 func (st fsmState) withTransferFrom(bank domain.Bank) fsmState {
@@ -21,6 +22,10 @@ func (st fsmState) withTransferFrom(bank domain.Bank) fsmState {
 	}
 	st.ToName = ""
 	st.ToBankID = 0
+	st.ToCurrency = ""
+	st.SourceCents = 0
+	st.DestCents = 0
+	st.Rate = ""
 	return st
 }
 
@@ -44,16 +49,6 @@ func parseTransferTriple(payload string) (from, to, amount string, ok bool) {
 	return fields[0], fields[1], fields[2], true
 }
 
-func otherBanks(banks []domain.Bank, fromID int64) []domain.Bank {
-	out := make([]domain.Bank, 0, len(banks))
-	for _, bank := range banks {
-		if bank.ID != fromID {
-			out = append(out, bank)
-		}
-	}
-	return out
-}
-
 func (h *Bot) handleTransfer(ctx context.Context, b *bot.Bot, update *models.Update) {
 	ctx = withCommand(ctx, domain.CommandTransfer)
 	from := sender(update)
@@ -63,10 +58,24 @@ func (h *Bot) handleTransfer(ctx context.Context, b *bot.Bot, update *models.Upd
 	chatID := messageChatID(update)
 	userID := domain.UserID(from.ID)
 	h.replacePending(ctx, b, chatID, userID)
-	if !h.hasTransferBanks(ctx, b, chatID, userID) {
+	banks, err := h.svc.List(ctx, userID)
+	if err != nil {
+		replyErr(ctx, b, chatID, "list banks", err)
 		return
 	}
-	h.progressTransfer(ctx, b, chatID, userID, fsmState{}, commandPayload(update.Message.Text))
+	if len(banks) == 0 {
+		reply(ctx, b, chatID, copyFrom(ctx).NoBanks, nil)
+		return
+	}
+	payload := commandPayload(update.Message.Text)
+	if h.tryTransferShortcut(ctx, b, chatID, userID, payload) {
+		return
+	}
+	if len(banks) == 1 && len(banks[0].Balances) < 2 {
+		reply(ctx, b, chatID, copyFrom(ctx).NeedCurrencyOrBank, nil)
+		return
+	}
+	h.openTransferWizard(ctx, b, chatID, userID, banks, payload)
 }
 
 func (h *Bot) continueTransfer(
@@ -84,27 +93,42 @@ func (h *Bot) continueTransfer(
 		h.chooseTransferCurrency(ctx, b, chatID, userID, st, raw)
 	case stepTo:
 		h.applyTransferToName(ctx, b, chatID, userID, st, raw)
+	case stepToCurrency:
+		h.chooseDestCurrency(ctx, b, chatID, userID, st, raw)
 	case stepAmount:
 		h.applyTransfer(ctx, b, chatID, userID, st, raw)
+	case stepConfirm:
+		h.answerTransferConfirm(ctx, b, chatID, userID, st, raw)
 	}
 }
 
-func (h *Bot) hasTransferBanks(ctx context.Context, b *bot.Bot, chatID int64, userID domain.UserID) bool {
-	banks, err := h.svc.List(ctx, userID)
-	if err != nil {
-		replyErr(ctx, b, chatID, "list banks", err)
-		return false
+func (h *Bot) openTransferWizard(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	banks []domain.Bank,
+	payload string,
+) {
+	name := strings.TrimSpace(payload)
+	solo := len(banks) == 1
+	if name == "" {
+		if solo {
+			h.beginSoloTransfer(ctx, b, chatID, userID, banks[0])
+			return
+		}
+		h.offerTransferFrom(ctx, b, chatID, userID, fsmState{})
+		return
 	}
-	switch len(banks) {
-	case 0:
-		reply(ctx, b, chatID, copyFrom(ctx).NoBanks, nil)
-		return false
-	case 1:
-		reply(ctx, b, chatID, copyFrom(ctx).NeedTwoBanks, nil)
-		return false
-	default:
-		return true
+	bank, ok := h.bankByName(ctx, b, chatID, userID, fsmState{}, name)
+	if !ok {
+		return
 	}
+	if solo {
+		h.beginSoloTransfer(ctx, b, chatID, userID, bank)
+		return
+	}
+	h.beginTransferFrom(ctx, b, chatID, userID, fsmState{}, bank)
 }
 
 func (h *Bot) progressTransfer(
@@ -115,7 +139,7 @@ func (h *Bot) progressTransfer(
 	st fsmState,
 	payload string,
 ) {
-	if h.tryTransferTriple(ctx, b, chatID, userID, st, payload) {
+	if h.tryTransferShortcut(ctx, b, chatID, userID, payload) {
 		return
 	}
 	name := strings.TrimSpace(payload)
@@ -128,45 +152,6 @@ func (h *Bot) progressTransfer(
 		return
 	}
 	h.beginTransferFrom(ctx, b, chatID, userID, st, bank)
-}
-
-func (h *Bot) tryTransferTriple(
-	ctx context.Context,
-	b *bot.Bot,
-	chatID int64,
-	userID domain.UserID,
-	st fsmState,
-	payload string,
-) bool {
-	fromName, toName, amountRaw, ok := parseTransferTriple(payload)
-	if !ok {
-		return false
-	}
-	fromBank, err := h.svc.GetByName(ctx, userID, fromName)
-	if err != nil && !errors.Is(err, domain.ErrBankNotFound) {
-		replyErr(ctx, b, chatID, "get bank by name", err)
-		return true
-	}
-	if errors.Is(err, domain.ErrBankNotFound) {
-		return false
-	}
-	toBank, err := h.svc.GetByName(ctx, userID, toName)
-	if err != nil && !errors.Is(err, domain.ErrBankNotFound) {
-		replyErr(ctx, b, chatID, "get bank by name", err)
-		return true
-	}
-	if errors.Is(err, domain.ErrBankNotFound) {
-		return false
-	}
-	next := st.withTransferFrom(fromBank).withTransferTo(toBank)
-	next.Amount = amountRaw
-	if len(fromBank.Balances) == 1 {
-		next.Currency = fromBank.Balances[0].Currency
-		h.applyTransfer(ctx, b, chatID, userID, next, amountRaw)
-		return true
-	}
-	h.askTransferCurrency(ctx, b, chatID, userID, next, fromBank, false)
-	return true
 }
 
 func (h *Bot) offerTransferFrom(
@@ -188,7 +173,27 @@ func (h *Bot) offerTransferFrom(
 	st.Amount = ""
 	st.ToName = ""
 	st.ToBankID = 0
+	st.ToCurrency = ""
+	st.SourceCents = 0
+	st.DestCents = 0
+	st.Rate = ""
 	h.prompt(ctx, b, chatID, userID, st, copyFrom(ctx).AskTransferFrom, idKeyboard(callbackTransferFromPrefix, banks))
+}
+
+func (h *Bot) beginSoloTransfer(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	bank domain.Bank,
+) {
+	st := fsmState{
+		Name:     bank.Name,
+		BankID:   bank.ID,
+		ToName:   bank.Name,
+		ToBankID: bank.ID,
+	}
+	h.askTransferCurrency(ctx, b, chatID, userID, st, bank, false)
 }
 
 func (h *Bot) beginTransferFrom(
@@ -256,11 +261,15 @@ func (h *Bot) chooseTransferCurrency(
 		return
 	}
 	st.Currency = code
-	if st.ToBankID != 0 && st.Amount != "" {
-		h.applyTransfer(ctx, b, chatID, userID, st, st.Amount)
+	if st.ToBankID == 0 {
+		h.askTransferTo(ctx, b, chatID, userID, st, bank)
 		return
 	}
-	h.askTransferTo(ctx, b, chatID, userID, st, bank)
+	to, ok := h.bankByID(ctx, b, chatID, userID, st.ToBankID)
+	if !ok {
+		return
+	}
+	h.afterDestinationBank(ctx, b, chatID, userID, st, to)
 }
 
 func (h *Bot) askTransferTo(
@@ -271,23 +280,22 @@ func (h *Bot) askTransferTo(
 	st fsmState,
 	from domain.Bank,
 ) {
-	others, ok := h.transferToBanks(ctx, b, chatID, userID, from.ID, st)
+	banks, ok := h.transferBanks(ctx, b, chatID, userID, st)
 	if !ok {
 		return
 	}
 	h.prompt(
 		ctx, b, chatID, userID, st.withTransferFrom(from),
 		copyFrom(ctx).AskTransferTo(from.Name),
-		idKeyboard(callbackTransferToPrefix, others),
+		idKeyboard(callbackTransferToPrefix, banks),
 	)
 }
 
-func (h *Bot) transferToBanks(
+func (h *Bot) transferBanks(
 	ctx context.Context,
 	b *bot.Bot,
 	chatID int64,
 	userID domain.UserID,
-	fromID int64,
 	st fsmState,
 ) ([]domain.Bank, bool) {
 	banks, err := h.svc.List(ctx, userID)
@@ -295,12 +303,11 @@ func (h *Bot) transferToBanks(
 		replyErr(ctx, b, chatID, "list banks", err)
 		return nil, false
 	}
-	others := otherBanks(banks, fromID)
-	if len(others) == 0 {
-		h.finishOrReply(ctx, b, chatID, userID, st, copyFrom(ctx).NeedTwoBanks)
+	if len(banks) == 0 {
+		h.finishOrReply(ctx, b, chatID, userID, st, copyFrom(ctx).NoBanks)
 		return nil, false
 	}
-	return others, true
+	return banks, true
 }
 
 func (h *Bot) applyTransferToName(
@@ -325,11 +332,7 @@ func (h *Bot) applyTransferToName(
 		replyErr(ctx, b, chatID, "get bank by name", err)
 		return
 	}
-	if bank.ID == st.BankID {
-		h.rejectTo(ctx, b, chatID, userID, st, copyFrom(ctx).SameBank)
-		return
-	}
-	h.askTransferAmount(ctx, b, chatID, userID, st, bank)
+	h.afterDestinationBank(ctx, b, chatID, userID, st, bank)
 }
 
 func (h *Bot) askTransferAmount(
@@ -345,35 +348,6 @@ func (h *Bot) askTransferAmount(
 	h.prompt(ctx, b, chatID, userID, st, copyFrom(ctx).AskTransferAmount(st.Name, to.Name, unit), nil)
 }
 
-func (h *Bot) applyTransfer(
-	ctx context.Context,
-	b *bot.Bot,
-	chatID int64,
-	userID domain.UserID,
-	st fsmState,
-	amountRaw string,
-) {
-	amount, err := domain.ParseMoney(amountRaw)
-	if err != nil {
-		h.transferFailed(ctx, b, chatID, userID, st, domain.ErrInvalidAmount)
-		return
-	}
-	from, to, err := h.svc.Transfer(ctx, userID, st.BankID, st.ToBankID, st.Currency, amount)
-	if err != nil {
-		h.transferFailed(ctx, b, chatID, userID, st, err)
-		return
-	}
-	fromAfter, _ := from.Amount(st.Currency)
-	toAfter, _ := to.Amount(st.Currency)
-	h.done(ctx, b, chatID, userID, st, copyFrom(ctx).Transferred(
-		from.Name,
-		to.Name,
-		domain.FormatMoney(amount, st.Currency),
-		domain.FormatMoney(fromAfter, st.Currency),
-		domain.FormatMoney(toAfter, st.Currency),
-	))
-}
-
 func (h *Bot) transferFailed(
 	ctx context.Context,
 	b *bot.Bot,
@@ -384,6 +358,11 @@ func (h *Bot) transferFailed(
 ) {
 	c := copyFrom(ctx)
 	switch {
+	case errors.Is(err, domain.ErrConvertedAmountZero):
+		st.Step = stepAmount
+		st.DestCents = 0
+		st.Rate = ""
+		h.prompt(ctx, b, chatID, userID, st, c.AmountTooSmall, nil)
 	case errors.Is(err, domain.ErrInvalidAmount):
 		if st.PromptID != 0 && st.Step == stepAmount {
 			h.prompt(ctx, b, chatID, userID, st, c.InvalidAmount, nil)
@@ -394,6 +373,10 @@ func (h *Bot) transferFailed(
 		h.rejectTo(ctx, b, chatID, userID, st, c.SameBank)
 	case errors.Is(err, domain.ErrCurrencyNotInBank):
 		h.finishOrReply(ctx, b, chatID, userID, st, c.CurrencyNotInBank(st.Name, st.Currency))
+	case errors.Is(err, domain.ErrBanksChanged):
+		h.finishOrReply(ctx, b, chatID, userID, st, c.BanksChanged)
+	case errors.Is(err, service.ErrRateUnavailable):
+		h.finishOrReply(ctx, b, chatID, userID, st, c.RateUnavailable)
 	case errors.Is(err, domain.ErrBankNotFound):
 		h.finishOrReply(ctx, b, chatID, userID, st, c.UnknownBank(st.Name))
 	default:
@@ -414,14 +397,14 @@ func (h *Bot) rejectTo(
 		reply(ctx, b, chatID, message, nil)
 		return
 	}
-	others, ok := h.transferToBanks(ctx, b, chatID, userID, st.BankID, st)
+	banks, ok := h.transferBanks(ctx, b, chatID, userID, st)
 	if !ok {
 		return
 	}
 	st.Step = stepTo
 	st.ToName = ""
 	st.ToBankID = 0
-	h.prompt(ctx, b, chatID, userID, st, message, idKeyboard(callbackTransferToPrefix, others))
+	h.prompt(ctx, b, chatID, userID, st, message, idKeyboard(callbackTransferToPrefix, banks))
 }
 
 func (h *Bot) finishOrReply(
@@ -445,6 +428,10 @@ func (h *Bot) handleTransferCallback(ctx context.Context, b *bot.Bot, update *mo
 		return
 	}
 	data := update.CallbackQuery.Data
+	if data == callbackTransferFXOK || data == callbackTransferFXNo {
+		h.handleTransferFXCallback(ctx, b, update, data)
+		return
+	}
 	fromID, isFrom := parsePrefixedID(data, callbackTransferFromPrefix)
 	toID, isTo := parsePrefixedID(data, callbackTransferToPrefix)
 	if !isFrom && !isTo {
@@ -461,20 +448,16 @@ func (h *Bot) handleTransferCallback(ctx context.Context, b *bot.Bot, update *mo
 	userID := domain.UserID(update.CallbackQuery.From.ID)
 	chatID := callbackChatID(update)
 	if isFrom {
-		bank, ok := h.bankByID(ctx, b, chatID, userID, fromID)
-		if !ok {
+		bank, found := h.bankByID(ctx, b, chatID, userID, fromID)
+		if !found {
 			return
 		}
 		h.beginTransferFrom(ctx, b, chatID, userID, st, bank)
 		return
 	}
-	bank, ok := h.bankByID(ctx, b, chatID, userID, toID)
-	if !ok {
+	bank, found := h.bankByID(ctx, b, chatID, userID, toID)
+	if !found {
 		return
 	}
-	if bank.ID == st.BankID {
-		h.rejectTo(ctx, b, chatID, userID, st, copyFrom(ctx).SameBank)
-		return
-	}
-	h.askTransferAmount(ctx, b, chatID, userID, st, bank)
+	h.afterDestinationBank(ctx, b, chatID, userID, st, bank)
 }

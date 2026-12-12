@@ -22,6 +22,9 @@ type Operation struct {
 	Amount       Money
 	BalanceAfter *Money
 	Currency     string
+	DestCurrency string
+	DestAmount   *Money
+	FXRate       string
 	Meta         string
 	CreatedAt    time.Time
 }

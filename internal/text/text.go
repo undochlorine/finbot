@@ -32,38 +32,49 @@ type Catalog struct {
 	AskCurrency         string
 	InvalidCurrency     string
 
-	BankCreatedIncluded    string
-	BankCreatedExcluded    string
-	BankNameTakenFmt       string
-	UnknownBankFmt         string
-	AskAddCurrencyFmt      string
-	AskSpendCurrencyFmt    string
-	AskSetCurrencyFmt      string
-	AskTransferCurrencyFmt string
-	CurrencyNotInBankFmt   string
-	AskAddAmountFmt        string
-	AskSpendAmountFmt      string
-	AskSetAmountFmt        string
-	AddedFmt               string
-	SpentFmt               string
-	SetToFmt               string
-	AskDeleteConfirmFmt    string
-	BankDeletedFmt         string
-	BankHeaderIncludedFmt  string
-	BankHeaderExcludedFmt  string
-	TotalFmt               string
-	ToggledIncludedFmt     string
-	ToggledExcludedFmt     string
-	AskRenameNameFmt       string
-	BankRenamedFmt         string
-	AskTransferToFmt       string
-	AskTransferAmountFmt   string
-	TransferredFmt         string
-	LanguageSetFmt         string
-	LanguageNameEN         string
-	LanguageNameRU         string
-	LanguageNameUK         string
-	LanguageNameMD         string
+	BankCreatedIncluded        string
+	BankCreatedExcluded        string
+	BankNameTakenFmt           string
+	UnknownBankFmt             string
+	AskAddCurrencyFmt          string
+	AskSpendCurrencyFmt        string
+	AskSetCurrencyFmt          string
+	AskTransferCurrencyFmt     string
+	CurrencyNotInBankFmt       string
+	AskAddAmountFmt            string
+	AskSpendAmountFmt          string
+	AskSetAmountFmt            string
+	AddedFmt                   string
+	SpentFmt                   string
+	SetToFmt                   string
+	AskDeleteConfirmFmt        string
+	BankDeletedFmt             string
+	BankHeaderIncludedFmt      string
+	BankHeaderExcludedFmt      string
+	TotalFmt                   string
+	ToggledIncludedFmt         string
+	ToggledExcludedFmt         string
+	AskRenameNameFmt           string
+	BankRenamedFmt             string
+	AskTransferToFmt           string
+	AskTransferAmountFmt       string
+	TransferredFmt             string
+	NeedCurrencyOrBank         string
+	ChooseDifferentCurrency    string
+	AskTransferDestCurrencyFmt string
+	ConfirmTransferFmt         string
+	ConfirmConvertFmt          string
+	TransferFXNotDone          string
+	RateUnavailable            string
+	AmountTooSmall             string
+	BanksChanged               string
+	TransferredFXFmt           string
+	ConvertedFmt               string
+	LanguageSetFmt             string
+	LanguageNameEN             string
+	LanguageNameRU             string
+	LanguageNameUK             string
+	LanguageNameMD             string
 }
 
 type LanguageOption struct {
@@ -202,6 +213,32 @@ func (c Catalog) Transferred(fromName, toName, amount, fromBalance, toBalance st
 	return fmt.Sprintf(c.TransferredFmt, amount, fromName, toName, fromName, fromBalance, toName, toBalance)
 }
 
+func (c Catalog) AskTransferDestCurrency(name string) string {
+	return fmt.Sprintf(c.AskTransferDestCurrencyFmt, name)
+}
+
+func (c Catalog) ConfirmTransfer(sourceAmount, fromName, toName, destAmount, rate string) string {
+	return fmt.Sprintf(c.ConfirmTransferFmt, sourceAmount, fromName, toName, destAmount, rate)
+}
+
+func (c Catalog) ConfirmConvert(sourceAmount, bankName, destAmount, rate string) string {
+	return fmt.Sprintf(c.ConfirmConvertFmt, sourceAmount, bankName, destAmount, rate)
+}
+
+func (c Catalog) TransferredFX(fromName, toName, sourceAmount, destAmount, fromBalance, toBalance string) string {
+	return fmt.Sprintf(
+		c.TransferredFXFmt,
+		sourceAmount, fromName, toName, destAmount, fromName, fromBalance, toName, toBalance,
+	)
+}
+
+func (c Catalog) Converted(bankName, sourceAmount, destAmount, sourceBalance, destBalance string) string {
+	return fmt.Sprintf(
+		c.ConvertedFmt,
+		sourceAmount, destAmount, bankName, bankName, sourceBalance, bankName, destBalance,
+	)
+}
+
 func (c Catalog) LanguageSetTo(locale string) string {
 	return fmt.Sprintf(c.LanguageSetFmt, c.languageName(locale))
 }
@@ -235,29 +272,35 @@ func For(locale string) Catalog {
 
 // English catalog aliases. Handlers use For(locale); tests keep these names.
 var (
-	Start               = en.Start
-	Help                = en.Help
-	NewBankAskName      = en.NewBankAskName
-	NewBankAskInclude   = en.NewBankAskInclude
-	Yes                 = en.Yes
-	No                  = en.No
-	InvalidBankName     = en.InvalidBankName
-	SomethingWentWrong  = en.SomethingWentWrong
-	NoBanks             = en.NoBanks
-	AskBank             = en.AskBank
-	InvalidAmount       = en.InvalidAmount
-	DeleteCancelled     = en.DeleteCancelled
-	Canceled            = en.Canceled
-	NothingToCancel     = en.NothingToCancel
-	FlowExpired         = en.FlowExpired
-	FeedbackAsk         = en.FeedbackAsk
-	FeedbackThanks      = en.FeedbackThanks
-	FeedbackUnavailable = en.FeedbackUnavailable
-	NeedTwoBanks        = en.NeedTwoBanks
-	AskTransferFrom     = en.AskTransferFrom
-	SameBank            = en.SameBank
-	AskCurrency         = en.AskCurrency
-	InvalidCurrency     = en.InvalidCurrency
+	Start                   = en.Start
+	Help                    = en.Help
+	NewBankAskName          = en.NewBankAskName
+	NewBankAskInclude       = en.NewBankAskInclude
+	Yes                     = en.Yes
+	No                      = en.No
+	InvalidBankName         = en.InvalidBankName
+	SomethingWentWrong      = en.SomethingWentWrong
+	NoBanks                 = en.NoBanks
+	AskBank                 = en.AskBank
+	InvalidAmount           = en.InvalidAmount
+	DeleteCancelled         = en.DeleteCancelled
+	Canceled                = en.Canceled
+	NothingToCancel         = en.NothingToCancel
+	FlowExpired             = en.FlowExpired
+	FeedbackAsk             = en.FeedbackAsk
+	FeedbackThanks          = en.FeedbackThanks
+	FeedbackUnavailable     = en.FeedbackUnavailable
+	NeedTwoBanks            = en.NeedTwoBanks
+	AskTransferFrom         = en.AskTransferFrom
+	SameBank                = en.SameBank
+	NeedCurrencyOrBank      = en.NeedCurrencyOrBank
+	ChooseDifferentCurrency = en.ChooseDifferentCurrency
+	TransferFXNotDone       = en.TransferFXNotDone
+	RateUnavailable         = en.RateUnavailable
+	AmountTooSmall          = en.AmountTooSmall
+	BanksChanged            = en.BanksChanged
+	AskCurrency             = en.AskCurrency
+	InvalidCurrency         = en.InvalidCurrency
 )
 
 func BankCreated(name, unit string, included bool) string {
@@ -362,6 +405,26 @@ func AskTransferAmount(fromName, toName, unit string) string {
 
 func Transferred(fromName, toName, amount, fromBalance, toBalance string) string {
 	return en.Transferred(fromName, toName, amount, fromBalance, toBalance)
+}
+
+func AskTransferDestCurrency(name string) string {
+	return en.AskTransferDestCurrency(name)
+}
+
+func ConfirmTransfer(sourceAmount, fromName, toName, destAmount, rate string) string {
+	return en.ConfirmTransfer(sourceAmount, fromName, toName, destAmount, rate)
+}
+
+func ConfirmConvert(sourceAmount, bankName, destAmount, rate string) string {
+	return en.ConfirmConvert(sourceAmount, bankName, destAmount, rate)
+}
+
+func TransferredFX(fromName, toName, sourceAmount, destAmount, fromBalance, toBalance string) string {
+	return en.TransferredFX(fromName, toName, sourceAmount, destAmount, fromBalance, toBalance)
+}
+
+func Converted(bankName, sourceAmount, destAmount, sourceBalance, destBalance string) string {
+	return en.Converted(bankName, sourceAmount, destAmount, sourceBalance, destBalance)
 }
 
 func LanguageSetTo(locale string) string {

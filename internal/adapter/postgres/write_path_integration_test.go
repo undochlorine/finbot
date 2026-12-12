@@ -6,11 +6,17 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math/big"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/mock"
+
+	"finbot/internal/adapter/clock"
 	"finbot/internal/domain"
+	"finbot/internal/service"
+	"finbot/internal/service/mocks"
 )
 
 func TestCreateBankStoresChosenCurrency(t *testing.T) {
@@ -206,7 +212,7 @@ func TestTransferWritesOneOperation(t *testing.T) {
 		t.Fatalf("create gifts: %v", err)
 	}
 
-	from, to, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, 2500)
+	from, to, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.CurrencyUSD, 2500, 0)
 	if err != nil {
 		t.Fatalf("transfer: %v", err)
 	}
@@ -224,11 +230,12 @@ func TestTransferWritesOneOperation(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("transfer ops %d, want 1", n)
 	}
+	assertFXColumns(t, db, false, "", 0, "")
 
-	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, holiday.ID, domain.CurrencyUSD, 100); !errors.Is(err, domain.ErrSameBank) {
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, holiday.ID, domain.CurrencyUSD, domain.CurrencyUSD, 100, 0); !errors.Is(err, domain.ErrSameBank) {
 		t.Fatalf("same bank: %v", err)
 	}
-	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, 0); !errors.Is(err, domain.ErrInvalidAmount) {
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, domain.CurrencyUSD, 0, 0); !errors.Is(err, domain.ErrInvalidAmount) {
 		t.Fatalf("zero: %v", err)
 	}
 
@@ -334,7 +341,7 @@ func TestMutatorsRollBackWhenAppendFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create gifts: %v", err)
 	}
-	if _, _, err := svc.Transfer(ctx, 1, bank.ID, other.ID, domain.CurrencyUSD, 100); err == nil {
+	if _, _, err := svc.Transfer(ctx, 1, bank.ID, other.ID, domain.CurrencyUSD, domain.CurrencyUSD, 100, 0); err == nil {
 		t.Fatal("transfer: want error")
 	}
 	got, err = NewBankRepository(db).GetByID(ctx, 1, bank.ID)
@@ -401,6 +408,81 @@ func assertOp(
 	}
 	if !gotCurrency.Valid || gotCurrency.String != currency {
 		t.Fatalf("%s currency %+v, want %q", typ, gotCurrency, currency)
+	}
+}
+
+func TestTransferFXStoresColumns(t *testing.T) {
+	db := mustOpenReset(t)
+	ctx := context.Background()
+	rates := mocks.NewMockRateProvider(t)
+	rates.EXPECT().Quote(mock.Anything, domain.CurrencyUSD, "UAH").Return(domain.RateQuote{
+		From: domain.CurrencyUSD, To: "UAH", DestPerSource: big.NewRat(30, 1),
+	}, nil).Once()
+	rates.EXPECT().Quote(mock.Anything, domain.CurrencyUSD, "PLN").Return(domain.RateQuote{
+		From: domain.CurrencyUSD, To: "PLN", DestPerSource: big.NewRat(4, 1),
+	}, nil).Once()
+	svc := service.New(
+		NewBankRepository(db),
+		NewUserRepository(db),
+		NewOperationRepository(db),
+		NewTransactor(db),
+		clock.New(),
+		service.Config{
+			Trial:   service.TrialConfig{Duration: time.Hour.String()},
+			Default: service.DefaultConfig{Currency: domain.CurrencyUSD},
+		},
+		rates,
+	)
+	if _, err := svc.UpsertUser(ctx, 1, "alice"); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	holiday, err := svc.CreateBank(ctx, 1, "Holiday", true, domain.CurrencyUSD)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := svc.Add(ctx, 1, holiday.ID, domain.CurrencyUSD, 10000); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	gifts, err := svc.CreateBank(ctx, 1, "Gifts", false, domain.CurrencyEUR)
+	if err != nil {
+		t.Fatalf("create gifts: %v", err)
+	}
+
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, gifts.ID, domain.CurrencyUSD, "UAH", 1000, 30000); err != nil {
+		t.Fatalf("cross currency: %v", err)
+	}
+	assertOp(t, db, "transfer", 1000, 9000, true, holiday.ID, true, domain.CurrencyUSD, strconv.FormatInt(gifts.ID, 10))
+	assertFXColumns(t, db, true, "UAH", 30000, "30")
+
+	if _, _, err := svc.Transfer(ctx, 1, holiday.ID, holiday.ID, domain.CurrencyUSD, "PLN", 1000, 4000); err != nil {
+		t.Fatalf("same bank: %v", err)
+	}
+	assertOp(t, db, "transfer", 1000, 8000, true, holiday.ID, true, domain.CurrencyUSD, strconv.FormatInt(holiday.ID, 10))
+	assertFXColumns(t, db, true, "PLN", 4000, "4")
+}
+
+func assertFXColumns(t *testing.T, db *sql.DB, set bool, currency string, cents int64, rate string) {
+	t.Helper()
+	var (
+		destCurrency sql.NullString
+		destAmount   sql.NullInt64
+		fxRate       sql.NullString
+	)
+	err := db.QueryRowContext(context.Background(), `
+		SELECT dest_currency, dest_amount_cents, fx_rate
+		FROM operations WHERE type = 'transfer'
+		ORDER BY id DESC LIMIT 1`).Scan(&destCurrency, &destAmount, &fxRate)
+	if err != nil {
+		t.Fatalf("fx columns: %v", err)
+	}
+	if !set {
+		if destCurrency.Valid || destAmount.Valid || fxRate.Valid {
+			t.Fatalf("fx columns set: currency=%v amount=%v rate=%v", destCurrency, destAmount, fxRate)
+		}
+		return
+	}
+	if !destCurrency.Valid || destCurrency.String != currency || !destAmount.Valid || destAmount.Int64 != cents || !fxRate.Valid || fxRate.String != rate {
+		t.Fatalf("fx columns currency=%v amount=%v rate=%v", destCurrency, destAmount, fxRate)
 	}
 }
 

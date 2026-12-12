@@ -400,6 +400,19 @@ func TestTotalHeadings(t *testing.T) {
 	}
 }
 
+func TestConfirmTransferCopy(t *testing.T) {
+	got := ConfirmTransfer("$10.00", "A", "B", "300.00 UAH", "30")
+	want := `A transfer of $10.00 from "A" to "B" will be 300.00 UAH, based on an exchange rate of 1:30. Confirm?`
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+	got = ConfirmConvert("$10.00", "Travelling", "40.00 PLN", "4")                                            //nolint:misspell // specified example
+	want = `Converting $10.00 in "Travelling" will add 40.00 PLN, based on an exchange rate of 1:4. Confirm?` //nolint:misspell // specified example
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestCatalogsCompleteAndDistinct(t *testing.T) {
 	enCat := For(domain.LocaleEN)
 	for _, locale := range []string{domain.LocaleEN, domain.LocaleRU, domain.LocaleUK, domain.LocaleMD} {

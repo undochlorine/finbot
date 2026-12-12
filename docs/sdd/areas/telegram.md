@@ -28,13 +28,13 @@ The process registers these with Telegram `setMyCommands` on startup so clients 
 | `/cancel` | Clear the in-flight flow. Idle `/cancel` says nothing is pending. |
 | `/feedback` | Ask for text → forward to `ADMIN_TELEGRAM_ID` (user id + username + body) → thank the user. If admin id is unset, say unavailable. No inbox table. |
 | `/rename` | Pick bank (buttons or arg) → type the new name. Duplicate-name error stays on the name step. Recasing the same bank is allowed. Shortcut: `/rename Travelling`. If that full name is missing, `/rename Travelling Holiday` renames `Travelling` → `Holiday`. |
-| `/transfer` | From-bank → source currency → to-bank → amount → write. One source balance skips the currency step. The to-bank list omits the source. The destination currency is the source currency; a missing destination row is created. No quote and no extra confirm. Same bank is rejected. One bank in the account says to create another. |
+| `/transfer` | From-bank → source currency → to-bank (includes the source bank) → destination currency → amount. One source balance skips the source-currency step. Same currency writes immediately, creates a missing destination row, and does not quote. Different currencies, including two currencies in one bank, show both amounts and the rate (`1:30`) and write only after Yes (`v1:transfer:fx:ok` / `v1:transfer:fx:no`). The same bank and the same currency is rejected. Zero banks point at `/newbank`. One bank with one currency points at `/add` or `/newbank`. One bank with two or more currencies skips both bank steps. |
 
-**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands. Cross-currency `/transfer`, including two currencies in one bank, is [`4.14.3`](../steps/4.14.3-fx-transfer.md). `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
+**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands. `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
 
 **Empty state:** if the user has no banks, mutating/list commands say so and point to `/newbank`.
 
-**Shortcuts:** put details after the slash command instead of waiting for a prompt. Bank names may contain spaces. Lookup is case-insensitive. Examples: `/newbank Travelling`, `/add Travelling 100`, `/add Holiday Fund 100 PLN`, `/spend Gifts 12.50`, `/set Live 0`, `/bank Travelling`, `/delete Travelling`, `/rename Travelling`, `/rename Travelling Holiday` (only if `Travelling Holiday` is not itself a bank). `/transfer Holiday Gifts 50` is exactly two single-word names and an amount; otherwise the full remainder is the from-bank.
+**Shortcuts:** put details after the slash command instead of waiting for a prompt. Bank names may contain spaces. Lookup is case-insensitive. Examples: `/newbank Travelling`, `/add Travelling 100`, `/add Holiday Fund 100 PLN`, `/spend Gifts 12.50`, `/set Live 0`, `/bank Travelling`, `/delete Travelling`, `/rename Travelling`, `/rename Travelling Holiday` (only if `Travelling Holiday` is not itself a bank). `/transfer` shortcuts use single-word bank names. `/transfer Holiday USD Gifts PLN 50` names both currencies. `/transfer Holiday USD PLN 50` converts inside one bank. `/transfer Holiday Gifts 50` uses each bank’s only balance: the same currency writes immediately, different currencies stop at the confirm. A longer name, or a shape that is not one of those, is the from-bank.
 
 Money shortcuts split on whitespace, after a full-text bank match wins (including a name that ends in a number):
 
@@ -44,7 +44,7 @@ Money shortcuts split on whitespace, after a full-text bank match wins (includin
 4. The last token is an amount and the rest is an existing bank → one balance uses that currency; several balances keep the bank and the amount and ask for the currency. A bank named `USD` still matches here, because the amount is the last token.
 5. Anything else is the unknown-bank outcome. An empty command stays the wizard.
 
-`/transfer A B 50` writes when the source has one balance, creating that currency on the destination when it is missing. Several source balances keep both banks and the amount and ask for the source currency. Amount shortcuts take a number only (`$100` and `100 USD` are invalid amounts when they are the amount token, not a trailing currency code).
+`/transfer A B 50` uses those two single-balance banks. Equal codes write immediately and create a missing destination row. Different codes confirm instead of copying the source currency onto the destination. If either bank has several balances, the shortcut keeps the banks and the amount and asks for the missing currency. Amount shortcuts take a number only (`$100` and `100 USD` are invalid amounts when they are the amount token, not a trailing currency code).
 
 Amount questions name the unit and still ask for a number: `How much should I add to "Travelling" (PLN)?`, `How much should I transfer from "A" to "B" ($)?` (source currency). `USD` is `$`, `EUR` is `€`, every other code is the code itself. Success for add, spend, set, and transfer names the currency that changed (`FormatMoney`) and that currency’s balance after. It does not list the bank’s other balances.
 
@@ -52,7 +52,7 @@ Amount questions name the unit and still ask for a number: `How much should I ad
 
 Add and set currency buttons: one row of currencies already on that bank (display label, rank order), then the picker row (`€`, `$`, `USDT`, plus `last_currency` when it is outside those three) with any code already shown removed. Spend and transfer source buttons are only the balances on that bank. Buttons reuse `v1:ccy:CODE`.
 
-**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:language:<code>`. There is no `v1:currency:` callback.
+**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. There is no `v1:currency:` callback.
 
 Card shape, catalogs `en`, `ru`, `uk`, `md`:
 
@@ -107,7 +107,7 @@ The chat should read as a ledger: what the user asked for, and what changed. Wiz
 - Very large amounts → reject if cents would overflow `int64`
 - User with zero banks asking `/total` → `$0.00`. `/banks`, `/all`, and `/bank` with no banks still use the `/newbank` empty-state hint.
 - `/rename`: unknown bank → error, offer `/banks`; name taken by **another** bank → stay on the name step; empty name → ask again; recasing the same bank succeeds. Slash args try the full remainder as the current name first; if missing, first word is the old name and the rest is the new name.
-- `/transfer`: same bank, invalid amount (including zero), and a source currency the bank does not have write nothing. A missing destination currency is created and credited. Empty state same as `/add`; one bank → need another `/newbank`. Slash args: exactly `From To Amount` (two words + money) tries both banks; if a bank is missing, or the payload is not that shape, the full remainder is the from-name only. Several source balances ask for the source currency and do not write yet.
+- `/transfer`: the same bank and the same currency, an invalid amount (including zero), a missing rate, No, and `/cancel` write nothing. A converted amount that rounds to zero stays on the amount step. A quote that changed before Yes does not write the stale amount; the confirm is replaced. A missing destination currency is created. Zero banks point at `/newbank`. One bank with one currency points at `/add` or `/newbank`. Single-word shortcuts are `Bank Currency Bank Currency Amount`, `Bank Currency Currency Amount`, and `Bank Bank Amount` when each bank has one balance. Anything else is the from-bank name.
 
 Starting another flow command replaces the pending FSM. Read-only commands leave it in place. Plain text with no FSM stays silent. Expired callbacks (cache miss) ask to start over; stale callbacks (wrong in-flight flow) are ignored.
 

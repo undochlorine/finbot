@@ -21,15 +21,16 @@ const (
 	commandCancel   = "cancel"
 	commandFeedback = "feedback"
 
-	stepName     = "name"
-	stepInclude  = "include"
-	stepBank     = "bank"
-	stepAmount   = "amount"
-	stepConfirm  = "confirm"
-	stepCurrency = "currency"
-	stepText     = "text"
-	stepTo       = "to"
-	stepPick     = "pick"
+	stepName       = "name"
+	stepInclude    = "include"
+	stepBank       = "bank"
+	stepAmount     = "amount"
+	stepConfirm    = "confirm"
+	stepCurrency   = "currency"
+	stepText       = "text"
+	stepTo         = "to"
+	stepToCurrency = "to_currency"
+	stepPick       = "pick"
 
 	callbackNewBankPrefix     = "v1:" + domain.CommandNewBank + ":"
 	callbackNewBankIncludeYes = callbackNewBankPrefix + stepInclude + ":1"
@@ -48,21 +49,27 @@ const (
 	callbackTransferPrefix     = "v1:" + domain.CommandTransfer + ":"
 	callbackTransferFromPrefix = callbackTransferPrefix + "from:"
 	callbackTransferToPrefix   = callbackTransferPrefix + "to:"
+	callbackTransferFXOK       = callbackTransferPrefix + "fx:ok"
+	callbackTransferFXNo       = callbackTransferPrefix + "fx:no"
 	callbackLanguagePrefix     = "v1:" + commandLanguage + ":"
 )
 
 type fsmState struct {
-	Flow     string `json:"flow"`
-	Step     string `json:"step"`
-	Name     string `json:"name,omitempty"`
-	BankID   int64  `json:"bank_id,omitempty"`
-	Include  bool   `json:"include,omitempty"`
-	Currency string `json:"currency,omitempty"`
-	Amount   string `json:"amount,omitempty"`
-	ToName   string `json:"to_name,omitempty"`
-	ToBankID int64  `json:"to_bank_id,omitempty"`
-	PromptID int    `json:"prompt_id,omitempty"`
-	SweepIDs []int  `json:"sweep_ids,omitempty"`
+	Flow        string `json:"flow"`
+	Step        string `json:"step"`
+	Name        string `json:"name,omitempty"`
+	BankID      int64  `json:"bank_id,omitempty"`
+	Include     bool   `json:"include,omitempty"`
+	Currency    string `json:"currency,omitempty"`
+	Amount      string `json:"amount,omitempty"`
+	ToName      string `json:"to_name,omitempty"`
+	ToBankID    int64  `json:"to_bank_id,omitempty"`
+	ToCurrency  string `json:"to_currency,omitempty"`
+	SourceCents int64  `json:"source_cents,omitempty"`
+	DestCents   int64  `json:"dest_cents,omitempty"`
+	Rate        string `json:"rate,omitempty"`
+	PromptID    int    `json:"prompt_id,omitempty"`
+	SweepIDs    []int  `json:"sweep_ids,omitempty"`
 }
 
 func (st *fsmState) note(id int) {

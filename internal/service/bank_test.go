@@ -143,7 +143,7 @@ func TestCreateBankUsesArgumentNotConfig(t *testing.T) {
 	banks := mocks.NewMockBankRepository(t)
 	users := mocks.NewMockUserRepository(t)
 	clock := mocks.NewMockClock(t)
-	svc := New(banks, users, mocks.NewMockOperationRepository(t), passthroughTx(t), clock, testCfg(time.Hour, "EUR"))
+	svc := New(banks, users, mocks.NewMockOperationRepository(t), passthroughTx(t), clock, testCfg(time.Hour, "EUR"), nil)
 
 	in := bareBank(userA, 0, "Holiday", true)
 	created := bareBank(userA, 1, "Holiday", true)
@@ -692,7 +692,7 @@ func TestTransfer(t *testing.T) {
 				tt.setup(banks, ops, clock, users)
 			}
 
-			gotFrom, gotTo, err := svc.Transfer(ctx, userA, tt.fromID, tt.toID, tt.currency, tt.amount)
+			gotFrom, gotTo, err := svc.Transfer(ctx, userA, tt.fromID, tt.toID, tt.currency, tt.currency, tt.amount, 0)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
@@ -735,7 +735,7 @@ func TestTransferLocksBanksByAscendingID(t *testing.T) {
 	after := domain.Money(0)
 	ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationTransfer, 2500, high.ID, &after, domain.CurrencyUSD, "1", now)).Return(nil)
 
-	gotFrom, gotTo, err := svc.Transfer(ctx, userA, high.ID, low.ID, domain.CurrencyUSD, 2500)
+	gotFrom, gotTo, err := svc.Transfer(ctx, userA, high.ID, low.ID, domain.CurrencyUSD, domain.CurrencyUSD, 2500, 0)
 	require.NoError(t, err)
 	require.Equal(t, []int64{low.ID, high.ID}, gotIDs)
 	require.Equal(t, domain.Money(0), usdAmount(gotFrom))
@@ -819,7 +819,7 @@ func TestBanksIsolatedByUser(t *testing.T) {
 				banks.EXPECT().GetByID(ctx, userB, a.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
 			run: func(t *testing.T, svc *Service) {
-				_, _, err := svc.Transfer(ctx, userB, a.ID, b.ID, domain.CurrencyUSD, 100)
+				_, _, err := svc.Transfer(ctx, userB, a.ID, b.ID, domain.CurrencyUSD, domain.CurrencyUSD, 100, 0)
 				require.ErrorIs(t, err, domain.ErrBankNotFound)
 			},
 		},

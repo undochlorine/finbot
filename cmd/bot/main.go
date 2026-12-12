@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"finbot/internal/adapter/clock"
+	"finbot/internal/adapter/fx"
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/adapter/telegram"
@@ -65,6 +66,10 @@ func run(ctx context.Context) error {
 	}()
 
 	clk := clock.New()
+	rates, err := fx.New(cfg.FX, cache, &http.Client{})
+	if err != nil {
+		return fmt.Errorf("fx: %w", err)
+	}
 	svc := service.New(
 		postgres.NewBankRepository(db),
 		postgres.NewUserRepository(db),
@@ -72,6 +77,7 @@ func run(ctx context.Context) error {
 		postgres.NewTransactor(db),
 		clk,
 		cfg.Service,
+		rates,
 	)
 
 	b, err := telegram.New(

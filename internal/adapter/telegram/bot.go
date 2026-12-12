@@ -59,12 +59,15 @@ type Service interface {
 	All(ctx context.Context, userID domain.UserID) ([]domain.Bank, []domain.CurrencyTotal, error)
 	Toggle(ctx context.Context, userID domain.UserID, bankID int64) (domain.Bank, error)
 	Rename(ctx context.Context, userID domain.UserID, bankID int64, newName string) (domain.Bank, error)
+	Convert(
+		ctx context.Context, sourceCurrency, destCurrency string, amount domain.Money,
+	) (domain.Money, string, error)
 	Transfer(
 		ctx context.Context,
 		userID domain.UserID,
 		fromID, toID int64,
-		currency string,
-		amount domain.Money,
+		sourceCurrency, destCurrency string,
+		amount, confirmedDest domain.Money,
 	) (domain.Bank, domain.Bank, error)
 }
 

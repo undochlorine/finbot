@@ -8,8 +8,8 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 
 | Field | Value |
 | --- | --- |
-| **Current step** | `4.14.3` (todo) |
-| **Last done** | `4.14.2` currency balances |
+| **Current step** | `4.15` (todo) |
+| **Last done** | `4.14.3` FX transfer |
 | **MVP target** | private-use Telegram finance bot in Go + Postgres |
 | **GitHub** | `undochlorine/finbot` exists; do not push unless asked |
 | **Go module** | `finbot` until a remote exists |
@@ -58,7 +58,7 @@ For `let's move to step X.Y` also read `docs/sdd/requirements.md` and the step f
 | 4.13.1 | persistence, service | `docs/sdd/steps/4.13.1-currency-model.md` |
 | 4.13.2 | telegram, service, persistence | `docs/sdd/steps/4.13.2-currency-display.md` |
 | 4.13.3 | telegram, persistence, service | `docs/sdd/steps/4.13.3-currency-picker.md` |
-| 4.14 | telegram, persistence, service | `docs/sdd/steps/4.14-fx-transfer.md` (umbrella; do not implement — start `4.14.3`) |
+| 4.14 | telegram, persistence, service | `docs/sdd/steps/4.14-fx-transfer.md` (umbrella; done — start `4.15`) |
 | 4.14.1 | service, telegram | `docs/sdd/steps/4.14.1-fx-rates.md` |
 | 4.14.2 | persistence, service, telegram | `docs/sdd/steps/4.14.2-currency-balances.md` |
 | 4.14.3 | telegram, persistence, service | `docs/sdd/steps/4.14.3-fx-transfer.md` |
@@ -74,6 +74,6 @@ Bugfix (not a numbered step): this file + `docs/sdd/requirements.md` + the area 
 
 ## Wake-up
 
-`4.14.3` is next. `Follow AGENTS.md. Let's move to step 4.14.3`.
+`4.15` is next. `Follow AGENTS.md. Let's move to step 4.15`.
 
-Converted `/transfer`, including two currencies in one bank. Same-currency `/transfer` stays the `4.14.2` path and does not call `Quote`. Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Currencies and FX). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).
+Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Currencies and FX). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"finbot/internal/adapter/fx/mocks"
+	"finbot/internal/domain"
 	"finbot/internal/service"
 )
 
@@ -243,7 +244,7 @@ func TestQuoteSingleflightSharesOneFetch(t *testing.T) {
 		cache.EXPECT().Set(mock.Anything, cacheKey, mock.Anything, mustDuration(t, testCache)).Return(nil).Once()
 
 		type gotQuote struct {
-			quote service.RateQuote
+			quote domain.RateQuote
 			err   error
 		}
 		out := make(chan gotQuote, 2)

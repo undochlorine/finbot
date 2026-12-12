@@ -112,7 +112,7 @@ func (h *Bot) handleCCYCallback(ctx context.Context, b *bot.Bot, update *models.
 	if !ok {
 		return
 	}
-	if st.Step != stepCurrency {
+	if st.Step != stepCurrency && (st.Flow != domain.CommandTransfer || st.Step != stepToCurrency) {
 		h.stripStale(ctx, b, update, st)
 		return
 	}
@@ -129,6 +129,10 @@ func (h *Bot) handleCCYCallback(ctx context.Context, b *bot.Bot, update *models.
 	case domain.CommandAdd, domain.CommandSpend, domain.CommandSet:
 		h.chooseMoneyCurrency(ctx, b, chatID, userID, st, code)
 	case domain.CommandTransfer:
+		if st.Step == stepToCurrency {
+			h.chooseDestCurrency(ctx, b, chatID, userID, st, code)
+			return
+		}
 		h.chooseTransferCurrency(ctx, b, chatID, userID, st, code)
 	default:
 		h.stripStale(ctx, b, update, st)

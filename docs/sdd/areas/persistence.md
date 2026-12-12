@@ -71,7 +71,8 @@ Append-only. Written by service mutators; **no user-facing `/history` until `4.1
 - `amount_cents` BIGINT NOT NULL
 - `balance_after_cents` BIGINT NULL — N/A for delete and rename
 - `currency` TEXT NULL — set on new `add` / `spend` / `set` / `transfer` rows. Rename, delete, and historical `currency` rows stay NULL. `004_bank_balances` backfills add, spend, set, and transfer rows whose bank still exists, and does not rewrite other amounts.
-- `meta` TEXT — bank name as typed on add/spend/set/delete; `Old -> New` on rename and on historical `currency` (`USD -> UAH`); counterpart bank id for transfer. Empty stored as SQL NULL. A historical `currency` row stores the unchanged balance in both `amount_cents` and `balance_after_cents`. Nothing writes a new `currency` row. `operations_check` still allows the type.
+- `meta` TEXT — bank name as typed on add/spend/set/delete; `Old -> New` on rename and on historical `currency` (`USD -> UAH`); counterpart bank id for transfer, which may equal the source id when the transfer converts inside one bank. Empty stored as SQL NULL. A historical `currency` row stores the unchanged balance in both `amount_cents` and `balance_after_cents`. Nothing writes a new `currency` row. `operations_check` still allows the type.
+- `dest_currency` TEXT NULL, `dest_amount_cents` BIGINT NULL, `fx_rate` TEXT NULL — added by `005_transfer_fx`. All three NULL on a same-currency transfer. All three set on a converted transfer: destination code, cents credited, and the quote ratio as a decimal string (destination units per 1 source unit). `operations_fx_check` requires the three to be all NULL or all set.
 - `created_at` TIMESTAMPTZ
 
 A new delete is one row: `amount_cents` 0, `balance_after_cents` NULL, `currency` NULL, `meta` the bank name. Older delete rows keep the amount they already had. A new rename does not move money: `amount_cents` 0, `balance_after_cents` NULL, `currency` NULL, `meta` `Old -> New`.

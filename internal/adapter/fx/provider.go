@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
+	"finbot/internal/domain"
 	"finbot/internal/ports"
 	"finbot/internal/service"
 )
@@ -80,25 +81,25 @@ func New(cfg Config, cache Cache, doer Doer) (*Provider, error) {
 	}, nil
 }
 
-func (p *Provider) Quote(ctx context.Context, from, to string) (service.RateQuote, error) {
+func (p *Provider) Quote(ctx context.Context, from, to string) (domain.RateQuote, error) {
 	from = canonical(from)
 	to = canonical(to)
 	if err := ctx.Err(); err != nil {
-		return service.RateQuote{}, fmt.Errorf("quote %s/%s: %w", from, to, err)
+		return domain.RateQuote{}, fmt.Errorf("quote %s/%s: %w", from, to, err)
 	}
 	if from == to {
-		return service.RateQuote{From: from, To: to, DestPerSource: big.NewRat(1, 1)}, nil
+		return domain.RateQuote{From: from, To: to, DestPerSource: big.NewRat(1, 1)}, nil
 	}
 
 	rates, err := p.rates(ctx)
 	if err != nil {
-		return service.RateQuote{}, quoteErr(ctx, from, to, err)
+		return domain.RateQuote{}, quoteErr(ctx, from, to, err)
 	}
 	ratio, err := destPerSource(rates, from, to)
 	if err != nil {
-		return service.RateQuote{}, quoteErr(ctx, from, to, err)
+		return domain.RateQuote{}, quoteErr(ctx, from, to, err)
 	}
-	return service.RateQuote{From: from, To: to, DestPerSource: ratio}, nil
+	return domain.RateQuote{From: from, To: to, DestPerSource: ratio}, nil
 }
 
 func (p *Provider) rates(ctx context.Context) (map[string]string, error) {

@@ -13,6 +13,7 @@ type Service struct {
 	ops           OperationRepository
 	tx            Transactor
 	clock         Clock
+	rates         RateProvider
 	trialDuration time.Duration
 }
 
@@ -23,6 +24,7 @@ func New(
 	tx Transactor,
 	clock Clock,
 	cfg Config,
+	rates RateProvider,
 ) *Service {
 	trial, err := cfg.Trial.Parsed()
 	if err != nil {
@@ -34,6 +36,7 @@ func New(
 		ops:           ops,
 		tx:            tx,
 		clock:         clock,
+		rates:         rates,
 		trialDuration: trial,
 	}
 }

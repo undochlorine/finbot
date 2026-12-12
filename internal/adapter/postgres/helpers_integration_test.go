@@ -31,6 +31,7 @@ func testService(db *sql.DB, currency string) *service.Service {
 			Trial:   service.TrialConfig{Duration: time.Hour.String()},
 			Default: service.DefaultConfig{Currency: currency},
 		},
+		nil,
 	)
 }
 

@@ -28,7 +28,7 @@ func newBankSvc(t *testing.T) (*Service, *mocks.MockBankRepository, *mocks.MockO
 	users := mocks.NewMockUserRepository(t)
 	ops := mocks.NewMockOperationRepository(t)
 	clock := mocks.NewMockClock(t)
-	return New(banks, users, ops, passthroughTx(t), clock, testCfg(168*time.Hour, "USD")), banks, ops, clock, users
+	return New(banks, users, ops, passthroughTx(t), clock, testCfg(168*time.Hour, "USD"), nil), banks, ops, clock, users
 }
 
 func testCfg(trial time.Duration, currency string) Config {
@@ -94,6 +94,9 @@ func matchOp(
 ) any {
 	return mock.MatchedBy(func(op domain.Operation) bool {
 		if op.UserID != user || op.Type != typ || op.Amount != amount || op.Currency != currency || op.Meta != meta || !op.CreatedAt.Equal(at) {
+			return false
+		}
+		if op.DestCurrency != "" || op.DestAmount != nil || op.FXRate != "" {
 			return false
 		}
 		if op.BankID == nil || *op.BankID != bankID {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -266,86 +265,6 @@ func (s *Service) Rename(ctx context.Context, userID domain.UserID, bankID int64
 		return domain.Bank{}, fmt.Errorf("rename: %w", err)
 	}
 	return updated, nil
-}
-
-func (s *Service) Transfer(
-	ctx context.Context,
-	userID domain.UserID,
-	fromID, toID int64,
-	currency string,
-	amount domain.Money,
-) (domain.Bank, domain.Bank, error) {
-	if amount <= 0 {
-		return domain.Bank{}, domain.Bank{}, domain.ErrInvalidAmount
-	}
-	if fromID == toID {
-		return domain.Bank{}, domain.Bank{}, domain.ErrSameBank
-	}
-	code, err := domain.ParseCurrency(currency)
-	if err != nil {
-		return domain.Bank{}, domain.Bank{}, fmt.Errorf("currency: %w", err)
-	}
-
-	var from, to domain.Bank
-	err = s.tx.InTx(ctx, func(ctx context.Context) error {
-		lowID, highID := fromID, toID
-		if toID < fromID {
-			lowID, highID = toID, fromID
-		}
-		low, err := s.banks.GetByID(ctx, userID, lowID)
-		if err != nil {
-			return wrapGetBank(lowID, fromID, err)
-		}
-		high, err := s.banks.GetByID(ctx, userID, highID)
-		if err != nil {
-			return wrapGetBank(highID, fromID, err)
-		}
-		if fromID == lowID {
-			from, to = low, high
-		} else {
-			from, to = high, low
-		}
-		current, ok := from.Amount(code)
-		if !ok {
-			return domain.ErrCurrencyNotInBank
-		}
-		nextFrom, err := addMoney(current, -amount)
-		if err != nil {
-			return err
-		}
-		dest, _ := to.Amount(code)
-		nextTo, err := addMoney(dest, amount)
-		if err != nil {
-			return err
-		}
-		now := s.clock.Now()
-		from, err = s.banks.UpsertBalance(ctx, userID, from.ID, code, nextFrom, now)
-		if err != nil {
-			return fmt.Errorf("debit balance: %w", err)
-		}
-		to, err = s.banks.UpsertBalance(ctx, userID, to.ID, code, nextTo, now)
-		if err != nil {
-			return fmt.Errorf("credit balance: %w", err)
-		}
-		if err := s.users.SetLastCurrency(ctx, userID, code, now); err != nil {
-			return fmt.Errorf("set last currency: %w", err)
-		}
-		after, _ := from.Amount(code)
-		return s.appendOp(ctx, domain.Operation{
-			UserID:       userID,
-			BankID:       ptr(from.ID),
-			Type:         domain.OperationTransfer,
-			Amount:       amount,
-			BalanceAfter: ptr(after),
-			Currency:     code,
-			Meta:         strconv.FormatInt(to.ID, 10),
-			CreatedAt:    now,
-		})
-	})
-	if err != nil {
-		return domain.Bank{}, domain.Bank{}, fmt.Errorf("transfer: %w", err)
-	}
-	return from, to, nil
 }
 
 func (s *Service) shift(

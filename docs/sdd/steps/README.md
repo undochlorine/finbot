@@ -38,10 +38,10 @@ Pickup: `Follow AGENTS.md. Let's move to step 4.4` — then only the files that 
 | 4.13.1 | `done` | [Currency model](4.13.1-currency-model.md) |
 | 4.13.2 | `done` | [Currency display](4.13.2-currency-display.md) |
 | 4.13.3 | `done` | [Currency picker](4.13.3-currency-picker.md) |
-| 4.14 | `todo` | [Balances and FX transfer (umbrella)](4.14-fx-transfer.md) |
+| 4.14 | `done` | [Balances and FX transfer (umbrella)](4.14-fx-transfer.md) |
 | 4.14.1 | `done` | [FX rates](4.14.1-fx-rates.md) |
 | 4.14.2 | `done` | [Currency balances](4.14.2-currency-balances.md) |
-| 4.14.3 | `todo` | [FX transfer](4.14.3-fx-transfer.md) |
+| 4.14.3 | `done` | [FX transfer](4.14.3-fx-transfer.md) |
 | 4.15 | `todo` | [Referral program](4.15-referral.md) |
 | 4.16 | `todo` | [Contributors program](4.16-contributors.md) |
 | 4.17 | `todo` | [Dashboards / metrics](4.17-dashboards.md) |

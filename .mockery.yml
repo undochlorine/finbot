@@ -28,5 +28,6 @@ packages:
       BankRepository: {}
       Clock: {}
       OperationRepository: {}
+      RateProvider: {}
       Transactor: {}
       UserRepository: {}
