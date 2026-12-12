@@ -258,11 +258,14 @@ func TestUserRepositorySetLocale(t *testing.T) {
 	}
 }
 
-func TestReleaseNoteIsSentOnce(t *testing.T) {
+func TestReleaseRecipientsAndClaim(t *testing.T) {
 	db := mustOpenReset(t)
 	users := NewUserRepository(db)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
+	if _, err := db.ExecContext(ctx, `TRUNCATE release_broadcast`); err != nil {
+		t.Fatalf("truncate broadcast: %v", err)
+	}
 	if _, err := users.Upsert(ctx, testUser(1, now)); err != nil {
 		t.Fatalf("user 1: %v", err)
 	}
@@ -272,31 +275,39 @@ func TestReleaseNoteIsSentOnce(t *testing.T) {
 		t.Fatalf("user 2: %v", err)
 	}
 
-	pending, err := users.PendingReleaseNotes(ctx, "4.14")
+	got, err := users.ReleaseRecipients(ctx)
 	if err != nil {
-		t.Fatalf("pending: %v", err)
+		t.Fatalf("recipients: %v", err)
 	}
-	if len(pending) != 2 || pending[0].ID != 1 || pending[1].ID != 2 || pending[1].Locale != domain.LocaleRU {
-		t.Fatalf("pending %+v", pending)
+	if len(got) != 2 || got[0].ID != 1 || got[1].ID != 2 || got[1].Locale != domain.LocaleRU {
+		t.Fatalf("recipients %+v", got)
 	}
-	if err := users.MarkReleaseNote(ctx, 1, "4.14", now); err != nil {
-		t.Fatalf("mark: %v", err)
-	}
-	pending, err = users.PendingReleaseNotes(ctx, "4.14")
+	claimed, err := users.ClaimRelease(ctx, "abc", now)
 	if err != nil {
-		t.Fatalf("pending after mark: %v", err)
+		t.Fatalf("claim: %v", err)
 	}
-	if len(pending) != 1 || pending[0].ID != 2 {
-		t.Fatalf("pending after mark %+v", pending)
+	if !claimed {
+		t.Fatal("first claim")
 	}
-	if err := users.MarkReleaseNote(ctx, 2, "4.14", now); err != nil {
-		t.Fatalf("mark 2: %v", err)
-	}
-	pending, err = users.PendingReleaseNotes(ctx, "4.14")
+	claimed, err = users.ClaimRelease(ctx, "abc", now)
 	if err != nil {
-		t.Fatalf("pending done: %v", err)
+		t.Fatalf("claim again: %v", err)
 	}
-	if len(pending) != 0 {
-		t.Fatalf("pending done %+v", pending)
+	if claimed {
+		t.Fatal("same text claimed twice")
+	}
+	got, err = users.ReleaseRecipients(ctx)
+	if err != nil {
+		t.Fatalf("recipients after claim: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("recipients after claim %+v", got)
+	}
+	claimed, err = users.ClaimRelease(ctx, "def", now)
+	if err != nil {
+		t.Fatalf("claim new: %v", err)
+	}
+	if !claimed {
+		t.Fatal("new text")
 	}
 }

@@ -400,18 +400,6 @@ func TestTotalHeadings(t *testing.T) {
 	}
 }
 
-func TestReleaseNoteCopy(t *testing.T) {
-	got := ReleaseNote(domain.LocaleEN)
-	for _, part := range []string{"/add Holiday 100 PLN", "/transfer Holiday Gifts 50", "/transfer Holiday USD PLN 50", "Yes"} {
-		if !strings.Contains(got, part) {
-			t.Errorf("missing %q in %q", part, got)
-		}
-	}
-	if ReleaseNote(domain.LocaleRU) == got {
-		t.Fatal("russian release note should differ from english")
-	}
-}
-
 func TestConfirmTransferCopy(t *testing.T) {
 	got := ConfirmTransfer("$10.00", "A", "B", "300.00 UAH", "30")
 	want := `A transfer of $10.00 from "A" to "B" will be 300.00 UAH, based on an exchange rate of 1:30. Confirm?`

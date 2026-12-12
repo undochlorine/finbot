@@ -54,7 +54,7 @@ Add and set currency buttons: one row of currencies already on that bank (displa
 
 **Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. There is no `v1:currency:` callback.
 
-**Release notes:** on startup the bot sends the compiled note once to every user who has not received that note id, in the user's locale, or English when the locale is empty. A restart does not send the same note again. `RELEASE_NOTE=off` sends nothing. Blank or unset sends the note.
+**Release notes:** the only text is `internal/release/note.md`. On startup a background pass loads every user and sends the block for that user's locale (`en`, `ru`, `uk`, `md`), or the English block when the locale is empty or missing. A failed send is logged and is not retried. The pass does not record recipients. The same file text is not sent on a later start; a changed file is sent to everyone again. `RELEASE_NOTE=ignore` or `RELEASE_NOTE=off` sends nothing. A file whose whole text is `ignore`, `off`, or empty also sends nothing. Blank or unset `RELEASE_NOTE` sends the file.
 
 Card shape, catalogs `en`, `ru`, `uk`, `md`:
 

@@ -40,7 +40,13 @@ Every SQL query that is per-user is filtered by `user_id`.
 - `locale` TEXT NOT NULL DEFAULT `'en'` — Stage 3 rows are `en`. New signups insert empty until the `/start` language pick; `/language` updates it. Known codes: `en`, `ru`, `uk`, `md`.
 - `referred_by` BIGINT NULL — Telegram id of the referrer; set once on first `/start` payload
 - `last_currency` TEXT NOT NULL DEFAULT `'USD'` — added by `002_currency_usd`. `Upsert` leaves the column untouched, so a later `/start` keeps the stored value. `SetLastCurrency` updates it when a code is applied (`/newbank`, `/add`, `/spend`, `/set`, `/transfer`).
-- `release_note` TEXT NULL — added by `006_release_note`. The id of the release note last sent to that user. NULL until the first successful send. A failed send leaves it unchanged so the next start retries.
+- `006_release_note` added `release_note`. `007_release_broadcast` drops it. Delivery is not stored on the user.
+
+## release_broadcast
+
+- `body_sha` TEXT PRIMARY KEY — sha256 of the release note file. Added by `007_release_broadcast`.
+- `sent_at` TIMESTAMPTZ NOT NULL
+- One row is inserted before the send loop. The same file text inserts nothing and sends nothing. Rows do not name users. A failed Telegram send is not stored and is not retried.
 
 ## banks
 

@@ -99,18 +99,9 @@ var uk = Catalog{
 	BanksChanged:               `Ці банки змінилися. Нічого не переказано. Почніть знову з /transfer.`,
 	TransferredFXFmt:           "💸 Переказано %s з «%s» до «%s» як %s.\n%s: %s.\n%s: %s.",
 	ConvertedFmt:               "💸 Обміняно %s на %s у «%s».\n%s: %s.\n%s: %s.",
-	ReleaseNote: "Що нового\n\n" +
-		"Банк тепер може зберігати кілька валют.\n\n" +
-		"/add, /spend і /set питають валюту. " +
-		"/add Holiday 100 PLN додає цю валюту.\n\n" +
-		"/transfer Holiday Gifts 50 і далі одразу переказує ту саму валюту.\n\n" +
-		"Щоб обміняти, назвіть обидві валюти. " +
-		"/transfer Holiday USD Gifts PLN 50 міняє між двома банками. " +
-		"/transfer Holiday USD PLN 50 міняє всередині одного банку. " +
-		"Бот показує обидві суми і курс і переказує гроші лише після «Так».",
-	LanguageSetFmt: "Мову змінено на %s.",
-	LanguageNameEN: "англійську",
-	LanguageNameRU: "російську",
-	LanguageNameUK: "українську",
-	LanguageNameMD: "молдавську",
+	LanguageSetFmt:             "Мову змінено на %s.",
+	LanguageNameEN:             "англійську",
+	LanguageNameRU:             "російську",
+	LanguageNameUK:             "українську",
+	LanguageNameMD:             "молдавську",
 }

@@ -81,7 +81,7 @@ flowchart TB
 - **Language of product:** Go 1.27
 - **Isolation:** every row scoped by Telegram user ID; never leak another user’s banks
 - **UX:** slash commands + inline buttons. Example: `/add` → tap bank → type amount. Shortcuts allowed: `/add Travelling 100`. Bank names may contain spaces. Command-line args after `/newbank` are the **entire name**; include-in-total is never parsed from that line.
-- **Bot language:** English through Stage 3. All user-facing strings live in `internal/text`. Catalog is locale-keyed with **only `en` loaded**. `/language` and extra catalogs are `4.12`.
+- **Bot language:** English through Stage 3. All user-facing strings live in `internal/text`, except the release note, which is only `internal/release/note.md`. Catalog is locale-keyed with **only `en` loaded**. `/language` and extra catalogs are `4.12`.
 - **Chat hygiene:** keep slash commands, outcomes, `/feedback` body, and `Canceled.`. Edit one bot prompt per flow; delete typed answers. Policy: [`areas/telegram.md`](areas/telegram.md).
 - **Command order:** one in-memory FIFO of pending updates **per Telegram user** in the telegram adapter (not Cache, not the database). Details: [`areas/telegram.md`](areas/telegram.md).
 - **Emojis:** sparse, office/finance style. No emoji on errors, wizard prompts, or `/help` lines. Baseline: [`areas/telegram.md`](areas/telegram.md).

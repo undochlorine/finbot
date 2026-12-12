@@ -2,8 +2,8 @@ package release
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -11,63 +11,70 @@ import (
 )
 
 const (
-	CurrentID = "4.14"
-	skipNote  = "off"
+	skipOff    = "off"
+	skipIgnore = "ignore"
 )
 
 type Users interface {
-	PendingReleaseNotes(ctx context.Context, noteID string) ([]domain.ReleaseRecipient, error)
-	MarkReleaseNote(ctx context.Context, userID domain.UserID, noteID string, at time.Time) error
+	ReleaseRecipients(ctx context.Context) ([]domain.ReleaseRecipient, error)
+	ClaimRelease(ctx context.Context, bodySHA string, at time.Time) (bool, error)
 }
 
 type Sender interface {
 	Notify(ctx context.Context, userID domain.UserID, message string) error
 }
 
-// Mode accepts a blank value, which sends the compiled note, or off, which skips it.
+// Mode accepts a blank value, which sends the note, or off / ignore, which skips it.
 func Mode(raw string) (string, error) {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	switch raw {
-	case "", skipNote:
+	case "", skipOff, skipIgnore:
 		return raw, nil
 	default:
-		return "", fmt.Errorf("RELEASE_NOTE must be empty or off")
+		return "", fmt.Errorf("RELEASE_NOTE must be empty, off, or ignore")
 	}
 }
 
-// Announce sends noteID once to every user who has not received it.
-// A failed send stays unmarked so the next start retries that user.
-func Announce(
-	ctx context.Context,
-	users Users,
-	send Sender,
-	noteID, mode string,
-	message func(locale string) string,
-) error {
+// Broadcast sends the embedded note and logs a failure to load users or claim the text.
+func Broadcast(ctx context.Context, users Users, send Sender, mode string) {
+	if err := Announce(ctx, users, send, mode, noteFile); err != nil {
+		slog.Error("release note", slog.Any("err", err))
+	}
+}
+
+// Announce sends note to every user in one pass.
+// A failed send is logged and is not retried. The same note text is not sent again.
+func Announce(ctx context.Context, users Users, send Sender, mode, note string) error {
 	mode, err := Mode(mode)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(noteID) == "" || mode == skipNote {
+	if mode == skipOff || mode == skipIgnore {
 		return nil
 	}
-	pending, err := users.PendingReleaseNotes(ctx, noteID)
+	sections, ok := parseNote(note)
+	if !ok {
+		return nil
+	}
+	recipients, err := users.ReleaseRecipients(ctx)
 	if err != nil {
-		return fmt.Errorf("pending release notes: %w", err)
+		return fmt.Errorf("release recipients: %w", err)
 	}
-	var errs []error
-	for _, user := range pending {
+	claimed, err := users.ClaimRelease(ctx, fingerprint(note), time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("claim release: %w", err)
+	}
+	if !claimed {
+		return nil
+	}
+	for _, user := range recipients {
 		if err := ctx.Err(); err != nil {
-			errs = append(errs, err)
-			break
+			slog.Error("release note stopped", slog.Any("err", err))
+			return nil
 		}
-		if err := send.Notify(ctx, user.ID, message(user.Locale)); err != nil {
-			errs = append(errs, fmt.Errorf("notify %d: %w", user.ID, err))
-			continue
-		}
-		if err := users.MarkReleaseNote(ctx, user.ID, noteID, time.Now().UTC()); err != nil {
-			errs = append(errs, fmt.Errorf("mark %d: %w", user.ID, err))
+		if err := send.Notify(ctx, user.ID, textFor(sections, user.Locale)); err != nil {
+			slog.Error("release note", slog.Int64("user", int64(user.ID)), slog.Any("err", err))
 		}
 	}
-	return errors.Join(errs...)
+	return nil
 }

@@ -70,7 +70,6 @@ type Catalog struct {
 	BanksChanged               string
 	TransferredFXFmt           string
 	ConvertedFmt               string
-	ReleaseNote                string
 	LanguageSetFmt             string
 	LanguageNameEN             string
 	LanguageNameRU             string
@@ -430,8 +429,4 @@ func Converted(bankName, sourceAmount, destAmount, sourceBalance, destBalance st
 
 func LanguageSetTo(locale string) string {
 	return en.LanguageSetTo(locale)
-}
-
-func ReleaseNote(locale string) string {
-	return For(locale).ReleaseNote
 }

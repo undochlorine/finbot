@@ -39,116 +39,46 @@ func (_m *MockUsers) EXPECT() *MockUsers_Expecter {
 	return &MockUsers_Expecter{mock: &_m.Mock}
 }
 
-// MarkReleaseNote provides a mock function for the type MockUsers
-func (_mock *MockUsers) MarkReleaseNote(ctx context.Context, userID domain.UserID, noteID string, at time.Time) error {
-	ret := _mock.Called(ctx, userID, noteID, at)
+// ClaimRelease provides a mock function for the type MockUsers
+func (_mock *MockUsers) ClaimRelease(ctx context.Context, bodySHA string, at time.Time) (bool, error) {
+	ret := _mock.Called(ctx, bodySHA, at)
 
 	if len(ret) == 0 {
-		panic("no return value specified for MarkReleaseNote")
+		panic("no return value specified for ClaimRelease")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, string, time.Time) error); ok {
-		r0 = returnFunc(ctx, userID, noteID, at)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockUsers_MarkReleaseNote_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkReleaseNote'
-type MockUsers_MarkReleaseNote_Call struct {
-	*mock.Call
-}
-
-// MarkReleaseNote is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID domain.UserID
-//   - noteID string
-//   - at time.Time
-func (_e *MockUsers_Expecter) MarkReleaseNote(ctx interface{}, userID interface{}, noteID interface{}, at interface{}) *MockUsers_MarkReleaseNote_Call {
-	return &MockUsers_MarkReleaseNote_Call{Call: _e.mock.On("MarkReleaseNote", ctx, userID, noteID, at)}
-}
-
-func (_c *MockUsers_MarkReleaseNote_Call) Run(run func(ctx context.Context, userID domain.UserID, noteID string, at time.Time)) *MockUsers_MarkReleaseNote_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 domain.UserID
-		if args[1] != nil {
-			arg1 = args[1].(domain.UserID)
-		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		var arg3 time.Time
-		if args[3] != nil {
-			arg3 = args[3].(time.Time)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-			arg3,
-		)
-	})
-	return _c
-}
-
-func (_c *MockUsers_MarkReleaseNote_Call) Return(err error) *MockUsers_MarkReleaseNote_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockUsers_MarkReleaseNote_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, noteID string, at time.Time) error) *MockUsers_MarkReleaseNote_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// PendingReleaseNotes provides a mock function for the type MockUsers
-func (_mock *MockUsers) PendingReleaseNotes(ctx context.Context, noteID string) ([]domain.ReleaseRecipient, error) {
-	ret := _mock.Called(ctx, noteID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for PendingReleaseNotes")
-	}
-
-	var r0 []domain.ReleaseRecipient
+	var r0 bool
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]domain.ReleaseRecipient, error)); ok {
-		return returnFunc(ctx, noteID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, bodySHA, at)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []domain.ReleaseRecipient); ok {
-		r0 = returnFunc(ctx, noteID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) bool); ok {
+		r0 = returnFunc(ctx, bodySHA, at)
 	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]domain.ReleaseRecipient)
-		}
+		r0 = ret.Get(0).(bool)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, noteID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, time.Time) error); ok {
+		r1 = returnFunc(ctx, bodySHA, at)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockUsers_PendingReleaseNotes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PendingReleaseNotes'
-type MockUsers_PendingReleaseNotes_Call struct {
+// MockUsers_ClaimRelease_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClaimRelease'
+type MockUsers_ClaimRelease_Call struct {
 	*mock.Call
 }
 
-// PendingReleaseNotes is a helper method to define mock.On call
+// ClaimRelease is a helper method to define mock.On call
 //   - ctx context.Context
-//   - noteID string
-func (_e *MockUsers_Expecter) PendingReleaseNotes(ctx interface{}, noteID interface{}) *MockUsers_PendingReleaseNotes_Call {
-	return &MockUsers_PendingReleaseNotes_Call{Call: _e.mock.On("PendingReleaseNotes", ctx, noteID)}
+//   - bodySHA string
+//   - at time.Time
+func (_e *MockUsers_Expecter) ClaimRelease(ctx interface{}, bodySHA interface{}, at interface{}) *MockUsers_ClaimRelease_Call {
+	return &MockUsers_ClaimRelease_Call{Call: _e.mock.On("ClaimRelease", ctx, bodySHA, at)}
 }
 
-func (_c *MockUsers_PendingReleaseNotes_Call) Run(run func(ctx context.Context, noteID string)) *MockUsers_PendingReleaseNotes_Call {
+func (_c *MockUsers_ClaimRelease_Call) Run(run func(ctx context.Context, bodySHA string, at time.Time)) *MockUsers_ClaimRelease_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -158,20 +88,87 @@ func (_c *MockUsers_PendingReleaseNotes_Call) Run(run func(ctx context.Context, 
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
 }
 
-func (_c *MockUsers_PendingReleaseNotes_Call) Return(releaseRecipients []domain.ReleaseRecipient, err error) *MockUsers_PendingReleaseNotes_Call {
+func (_c *MockUsers_ClaimRelease_Call) Return(b bool, err error) *MockUsers_ClaimRelease_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockUsers_ClaimRelease_Call) RunAndReturn(run func(ctx context.Context, bodySHA string, at time.Time) (bool, error)) *MockUsers_ClaimRelease_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReleaseRecipients provides a mock function for the type MockUsers
+func (_mock *MockUsers) ReleaseRecipients(ctx context.Context) ([]domain.ReleaseRecipient, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReleaseRecipients")
+	}
+
+	var r0 []domain.ReleaseRecipient
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]domain.ReleaseRecipient, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []domain.ReleaseRecipient); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.ReleaseRecipient)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsers_ReleaseRecipients_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseRecipients'
+type MockUsers_ReleaseRecipients_Call struct {
+	*mock.Call
+}
+
+// ReleaseRecipients is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockUsers_Expecter) ReleaseRecipients(ctx interface{}) *MockUsers_ReleaseRecipients_Call {
+	return &MockUsers_ReleaseRecipients_Call{Call: _e.mock.On("ReleaseRecipients", ctx)}
+}
+
+func (_c *MockUsers_ReleaseRecipients_Call) Run(run func(ctx context.Context)) *MockUsers_ReleaseRecipients_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsers_ReleaseRecipients_Call) Return(releaseRecipients []domain.ReleaseRecipient, err error) *MockUsers_ReleaseRecipients_Call {
 	_c.Call.Return(releaseRecipients, err)
 	return _c
 }
 
-func (_c *MockUsers_PendingReleaseNotes_Call) RunAndReturn(run func(ctx context.Context, noteID string) ([]domain.ReleaseRecipient, error)) *MockUsers_PendingReleaseNotes_Call {
+func (_c *MockUsers_ReleaseRecipients_Call) RunAndReturn(run func(ctx context.Context) ([]domain.ReleaseRecipient, error)) *MockUsers_ReleaseRecipients_Call {
 	_c.Call.Return(run)
 	return _c
 }

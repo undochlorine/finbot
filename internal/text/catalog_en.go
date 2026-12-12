@@ -123,18 +123,9 @@ For a different one, send its code, for example UAH.`,
 	BanksChanged:      `Those banks changed. Nothing was moved. Start /transfer again.`,
 	TransferredFXFmt:  "💸 Transferred %s from \"%s\" to \"%s\" as %s.\n%s: %s.\n%s: %s.",
 	ConvertedFmt:      "💸 Converted %s to %s in \"%s\".\n%s: %s.\n%s: %s.",
-	ReleaseNote: "What's new\n\n" +
-		"A bank can hold several currencies.\n\n" +
-		"/add, /spend, and /set ask which currency. " +
-		"/add Holiday 100 PLN adds that currency.\n\n" +
-		"/transfer Holiday Gifts 50 still moves the same currency immediately.\n\n" +
-		"To convert, name both currencies. " +
-		"/transfer Holiday USD Gifts PLN 50 converts between two banks. " +
-		"/transfer Holiday USD PLN 50 converts inside one bank. " +
-		"You see both amounts and the rate, and nothing moves until you tap Yes.",
-	LanguageSetFmt: "Language set to %s.",
-	LanguageNameEN: "English",
-	LanguageNameRU: "Russian",
-	LanguageNameUK: "Ukrainian",
-	LanguageNameMD: "Moldavian",
+	LanguageSetFmt:    "Language set to %s.",
+	LanguageNameEN:    "English",
+	LanguageNameRU:    "Russian",
+	LanguageNameUK:    "Ukrainian",
+	LanguageNameMD:    "Moldavian",
 }

@@ -15,64 +15,89 @@ import (
 func TestAnnounceSkips(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
-		name   string
-		noteID string
-		mode   string
+		name string
+		mode string
+		note string
 	}{
-		{name: "blank mode still needs an id", noteID: "", mode: ""},
-		{name: "off", noteID: CurrentID, mode: "off"},
-		{name: "off with spaces", noteID: CurrentID, mode: " OFF "},
+		{name: "off", mode: "off", note: "en:\nhello"},
+		{name: "off with spaces", mode: " OFF ", note: "en:\nhello"},
+		{name: "ignore", mode: "ignore", note: "en:\nhello"},
+		{name: "ignore file", mode: "", note: "ignore"},
+		{name: "off file", mode: "", note: " off "},
+		{name: "empty file", mode: "", note: "  "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			users := mocks.NewMockUsers(t)
 			send := mocks.NewMockSender(t)
-			err := Announce(ctx, users, send, tt.noteID, tt.mode, func(string) string { return "note" })
+			err := Announce(ctx, users, send, tt.mode, tt.note)
 			require.NoError(t, err)
-			users.AssertNotCalled(t, "PendingReleaseNotes")
+			users.AssertNotCalled(t, "ReleaseRecipients")
+			users.AssertNotCalled(t, "ClaimRelease")
 			send.AssertNotCalled(t, "Notify")
 		})
 	}
 }
 
-func TestAnnounceSendsOncePerPendingUser(t *testing.T) {
+func TestAnnounceSendsEveryUser(t *testing.T) {
 	ctx := context.Background()
 	users := mocks.NewMockUsers(t)
 	send := mocks.NewMockSender(t)
-	pending := []domain.ReleaseRecipient{
+	note := "en:\nhello\n\nru:\nпривет"
+	recipients := []domain.ReleaseRecipient{
 		{ID: 1, Locale: domain.LocaleEN},
 		{ID: 2, Locale: domain.LocaleRU},
 	}
-	users.EXPECT().PendingReleaseNotes(ctx, CurrentID).Return(pending, nil)
-	send.EXPECT().Notify(ctx, domain.UserID(1), "en").Return(nil)
-	users.EXPECT().MarkReleaseNote(ctx, domain.UserID(1), CurrentID, mock.Anything).Return(nil)
-	send.EXPECT().Notify(ctx, domain.UserID(2), "ru").Return(nil)
-	users.EXPECT().MarkReleaseNote(ctx, domain.UserID(2), CurrentID, mock.Anything).Return(nil)
+	users.EXPECT().ReleaseRecipients(ctx).Return(recipients, nil)
+	users.EXPECT().ClaimRelease(ctx, fingerprint(note), mock.Anything).Return(true, nil)
+	send.EXPECT().Notify(ctx, domain.UserID(1), "hello").Return(nil)
+	send.EXPECT().Notify(ctx, domain.UserID(2), "привет").Return(nil)
 
-	err := Announce(ctx, users, send, CurrentID, "", func(locale string) string {
-		if locale == domain.LocaleRU {
-			return "ru"
-		}
-		return "en"
-	})
+	err := Announce(ctx, users, send, "", note)
 	require.NoError(t, err)
 }
 
-func TestAnnounceLeavesFailedSendUnmarked(t *testing.T) {
+func TestAnnounceContinuesAfterFailedSend(t *testing.T) {
 	ctx := context.Background()
 	users := mocks.NewMockUsers(t)
 	send := mocks.NewMockSender(t)
-	pending := []domain.ReleaseRecipient{
+	note := "hello"
+	recipients := []domain.ReleaseRecipient{
 		{ID: 1, Locale: domain.LocaleEN},
 		{ID: 2, Locale: domain.LocaleEN},
 	}
-	users.EXPECT().PendingReleaseNotes(ctx, CurrentID).Return(pending, nil)
-	send.EXPECT().Notify(ctx, domain.UserID(1), "note").Return(errors.New("blocked"))
-	send.EXPECT().Notify(ctx, domain.UserID(2), "note").Return(nil)
-	users.EXPECT().MarkReleaseNote(ctx, domain.UserID(2), CurrentID, mock.Anything).Return(nil)
+	users.EXPECT().ReleaseRecipients(ctx).Return(recipients, nil)
+	users.EXPECT().ClaimRelease(ctx, fingerprint(note), mock.Anything).Return(true, nil)
+	send.EXPECT().Notify(ctx, domain.UserID(1), "hello").Return(errors.New("blocked"))
+	send.EXPECT().Notify(ctx, domain.UserID(2), "hello").Return(nil)
 
-	err := Announce(ctx, users, send, CurrentID, "", func(string) string { return "note" })
+	err := Announce(ctx, users, send, "", note)
+	require.NoError(t, err)
+}
+
+func TestAnnounceSkipsClaimedText(t *testing.T) {
+	ctx := context.Background()
+	users := mocks.NewMockUsers(t)
+	send := mocks.NewMockSender(t)
+	note := "en:\nhello"
+	users.EXPECT().ReleaseRecipients(ctx).Return([]domain.ReleaseRecipient{{ID: 1}}, nil)
+	users.EXPECT().ClaimRelease(ctx, fingerprint(note), mock.Anything).Return(false, nil)
+
+	err := Announce(ctx, users, send, "", note)
+	require.NoError(t, err)
+	send.AssertNotCalled(t, "Notify")
+}
+
+func TestAnnounceStopsBeforeClaimWhenListingFails(t *testing.T) {
+	ctx := context.Background()
+	users := mocks.NewMockUsers(t)
+	send := mocks.NewMockSender(t)
+	users.EXPECT().ReleaseRecipients(ctx).Return(nil, errors.New("db"))
+
+	err := Announce(ctx, users, send, "", "en:\nhello")
 	require.Error(t, err)
+	users.AssertNotCalled(t, "ClaimRelease")
+	send.AssertNotCalled(t, "Notify")
 }
 
 func TestMode(t *testing.T) {
@@ -82,6 +107,9 @@ func TestMode(t *testing.T) {
 	got, err = Mode("Off")
 	require.NoError(t, err)
 	require.Equal(t, "off", got)
+	got, err = Mode("IGNORE")
+	require.NoError(t, err)
+	require.Equal(t, "ignore", got)
 	_, err = Mode("later")
 	require.Error(t, err)
 }

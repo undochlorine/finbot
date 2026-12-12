@@ -427,6 +427,15 @@ func TestParseReleaseNote(t *testing.T) {
 		t.Fatalf("note %q", got.Release.Note)
 	}
 
+	t.Setenv("RELEASE_NOTE", " Ignore ")
+	got, err = ParseConfig(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Release.Note != "ignore" {
+		t.Fatalf("note %q", got.Release.Note)
+	}
+
 	t.Setenv("RELEASE_NOTE", "later")
 	if _, err := ParseConfig(context.Background()); err == nil {
 		t.Fatal("expected error")

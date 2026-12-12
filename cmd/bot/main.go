@@ -19,7 +19,6 @@ import (
 	"finbot/internal/domain"
 	"finbot/internal/release"
 	"finbot/internal/service"
-	"finbot/internal/text"
 )
 
 const telegramHTTPTimeout = time.Minute
@@ -95,9 +94,7 @@ func run(ctx context.Context) error {
 	if cfg.Admin.ID != 0 {
 		b.SetAdmin(domain.UserID(cfg.Admin.ID), b)
 	}
-	if err := release.Announce(ctx, users, b, release.CurrentID, cfg.Release.Note, text.ReleaseNote); err != nil {
-		slog.Error("release note", slog.Any("err", err))
-	}
+	go release.Broadcast(ctx, users, b, cfg.Release.Note)
 
 	b.Start(ctx)
 	return nil

@@ -36,7 +36,7 @@ The bot keeps slash commands and results (`Added 100 to "Travelling"…`, `/bank
 | `ADMIN_TELEGRAM_ID` | no | unset | Numeric Telegram user id that receives `/feedback`. Empty or `0` makes `/feedback` reply that it is unavailable. Negative and non-numeric values fail startup. |
 | `DEFAULT_CURRENCY` | no | `USD` | Accepted and ignored. Kept so existing process configs still start. A bank's first balance comes from `/newbank`. Later balances come from `/add` and `/set`. Empty or missing still parses as `USD`. |
 | `ENVFILE` | no | unset | If set, load that dotenv file first. Process environment still wins. Railway does not set this. |
-| `RELEASE_NOTE` | no | empty | Empty sends the release note compiled into this build, once per user. `off` skips it. Any other value fails startup. |
+| `RELEASE_NOTE` | no | empty | Empty sends `internal/release/note.md` once per distinct file text. `ignore` or `off` skips it. Any other value fails startup. |
 
 Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`. Compose reads `.env` for `${BOT_TOKEN}` interpolation; the bot container gets in-network `DATABASE_URL` / `REDIS_URL` from `docker-compose.yml`, not the host URLs in `.env`.
 
@@ -207,7 +207,7 @@ Set these on the Railway worker. The app uses **private** plugin URLs, not the p
 | `ADMIN_TELEGRAM_ID` | no | Numeric Telegram user id for `/feedback` |
 | `TRIAL_DURATION` | no | Default `168h`. Not enforced until later |
 | `DEFAULT_CURRENCY` | no | Accepted and ignored. Unset parses as `USD`. It does not choose a bank's currency. |
-| `RELEASE_NOTE` | no | Empty sends the compiled release note once per user on startup. `off` skips it. |
+| `RELEASE_NOTE` | no | Empty sends `internal/release/note.md` once per distinct file text. `ignore` or `off` skips it. |
 
 Do not commit production URLs.
 

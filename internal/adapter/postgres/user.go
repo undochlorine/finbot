@@ -158,58 +158,46 @@ func (r *UserRepository) SetLocale(ctx context.Context, userID domain.UserID, lo
 	return nil
 }
 
-func (r *UserRepository) PendingReleaseNotes(
-	ctx context.Context,
-	noteID string,
-) (out []domain.ReleaseRecipient, err error) {
+func (r *UserRepository) ReleaseRecipients(ctx context.Context) (out []domain.ReleaseRecipient, err error) {
 	rows, err := conn(ctx, r.db).QueryContext(ctx, `
 		SELECT telegram_id, locale
 		FROM users
-		WHERE release_note IS DISTINCT FROM $1
-		ORDER BY telegram_id`, noteID)
+		ORDER BY telegram_id`)
 	if err != nil {
-		return nil, fmt.Errorf("pending release notes: %w", err)
+		return nil, fmt.Errorf("release recipients: %w", err)
 	}
 	defer func() {
 		if cerr := rows.Close(); cerr != nil && err == nil {
-			err = fmt.Errorf("pending release notes close: %w", cerr)
+			err = fmt.Errorf("release recipients close: %w", cerr)
 		}
 	}()
 	out = make([]domain.ReleaseRecipient, 0)
 	for rows.Next() {
 		var user domain.ReleaseRecipient
 		if err = rows.Scan(&user.ID, &user.Locale); err != nil {
-			return nil, fmt.Errorf("scan release note user: %w", err)
+			return nil, fmt.Errorf("scan release recipient: %w", err)
 		}
 		out = append(out, user)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("pending release notes: %w", err)
+		return nil, fmt.Errorf("release recipients: %w", err)
 	}
 	return out, nil
 }
 
-func (r *UserRepository) MarkReleaseNote(
-	ctx context.Context,
-	userID domain.UserID,
-	noteID string,
-	at time.Time,
-) error {
+func (r *UserRepository) ClaimRelease(ctx context.Context, bodySHA string, at time.Time) (bool, error) {
 	res, err := conn(ctx, r.db).ExecContext(ctx, `
-		UPDATE users
-		SET release_note = $1, updated_at = $2
-		WHERE telegram_id = $3`, noteID, utcTime(at), userID)
+		INSERT INTO release_broadcast (body_sha, sent_at)
+		VALUES ($1, $2)
+		ON CONFLICT (body_sha) DO NOTHING`, bodySHA, utcTime(at))
 	if err != nil {
-		return fmt.Errorf("mark release note: %w", err)
+		return false, fmt.Errorf("claim release: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("mark release note rows: %w", err)
+		return false, fmt.Errorf("claim release rows: %w", err)
 	}
-	if n == 0 {
-		return domain.ErrUserNotFound
-	}
-	return nil
+	return n == 1, nil
 }
 
 func scanUser(row *sql.Row) (domain.User, error) {
