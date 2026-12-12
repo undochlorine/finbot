@@ -15,6 +15,7 @@ import (
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/adapter/telegram"
+	"finbot/internal/release"
 	"finbot/internal/service"
 )
 
@@ -29,7 +30,12 @@ type Config struct {
 	Postgres postgres.Config      `envPrefix:"DATABASE_"`
 	Redis    rediscache.Config    `envPrefix:"REDIS_"`
 	FX       fx.Config            `envPrefix:"FX_"`
+	Release  ReleaseConfig        `envPrefix:"RELEASE_"`
 	Service  service.Config
+}
+
+type ReleaseConfig struct {
+	Note string `env:"NOTE"`
 }
 
 func ParseConfig(ctx context.Context) (Config, error) {
@@ -64,6 +70,7 @@ func (c *Config) ValidateWithContext(ctx context.Context) error {
 		c.Postgres.ValidateWithContext(ctx),
 		c.Redis.ValidateWithContext(ctx),
 		c.FX.ValidateWithContext(ctx),
+		c.Release.ValidateWithContext(ctx),
 		c.Service.ValidateWithContext(ctx),
 	} {
 		if err != nil {
@@ -78,6 +85,15 @@ func (c *LogConfig) ValidateWithContext(ctx context.Context) error {
 	return validation.ValidateStructWithContext(ctx, c,
 		validation.Field(&c.Level, validation.By(requireLogLevel)),
 	)
+}
+
+func (c *ReleaseConfig) ValidateWithContext(context.Context) error {
+	note, err := release.Mode(c.Note)
+	if err != nil {
+		return fmt.Errorf("release note: %w", err)
+	}
+	c.Note = note
+	return nil
 }
 
 func (c LogConfig) SlogLevel() slog.Level {
@@ -116,6 +132,7 @@ func clearEmptyOptionalEnv() error {
 		"FX_FRESH_TTL",
 		"FX_CACHE_TTL",
 		"FX_HTTP_TIMEOUT",
+		"RELEASE_NOTE",
 		"TRIAL_DURATION",
 		"ADMIN_TELEGRAM_ID",
 		"DEFAULT_CURRENCY",

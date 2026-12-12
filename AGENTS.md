@@ -28,6 +28,7 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 7. Do not create a GitHub remote or commit unless the user asks.
 8. Tests: table-driven unit tests for business logic with **mockery on the consumer’s interfaces**. Integration: Postgres (and Redis after `4.2.1`) via Compose locally and GitHub Actions service containers in CI. **Do not hand-write stubs/fakes/spies** for an interface mockery can generate. A custom test double needs a written reason **and explicit user approval**. Plain cases always use mockery. CI: `make test-unit`, `make lint`, `make test-integration`.
 9. Operator-tunable values (TTLs, durations, limits) are environment variables with the default on the config struct (`envDefault`). One variable per kind of data. Do not reuse another entity’s TTL (`BOT_TTL` is only the conversation FSM). Blank or unset keeps the default. Pool sizes and statement timeouts stay code constants.
+10. When the last substep of an umbrella is accepted and the umbrella is marked done, draft a release note — what changed and how to use it — in `en` / `ru` / `uk` / `md`. Show that text and wait for approval before changing `release.CurrentID`. The bot then sends it **once** to every user who has not received that id (`users.release_note`). A failed send stays unmarked and is retried on the next start. `RELEASE_NOTE=off` skips the broadcast; blank or unset sends the compiled note. A bugfix does not change `release.CurrentID`. If told not to send a note, leave the id unchanged or set `RELEASE_NOTE=off`.
 
 ## Routing
 

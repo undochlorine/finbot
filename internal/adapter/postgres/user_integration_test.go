@@ -257,3 +257,46 @@ func TestUserRepositorySetLocale(t *testing.T) {
 		t.Fatalf("got %v, want ErrUserNotFound", err)
 	}
 }
+
+func TestReleaseNoteIsSentOnce(t *testing.T) {
+	db := mustOpenReset(t)
+	users := NewUserRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, err := users.Upsert(ctx, testUser(1, now)); err != nil {
+		t.Fatalf("user 1: %v", err)
+	}
+	second := testUser(2, now)
+	second.Locale = domain.LocaleRU
+	if _, err := users.Upsert(ctx, second); err != nil {
+		t.Fatalf("user 2: %v", err)
+	}
+
+	pending, err := users.PendingReleaseNotes(ctx, "4.14")
+	if err != nil {
+		t.Fatalf("pending: %v", err)
+	}
+	if len(pending) != 2 || pending[0].ID != 1 || pending[1].ID != 2 || pending[1].Locale != domain.LocaleRU {
+		t.Fatalf("pending %+v", pending)
+	}
+	if err := users.MarkReleaseNote(ctx, 1, "4.14", now); err != nil {
+		t.Fatalf("mark: %v", err)
+	}
+	pending, err = users.PendingReleaseNotes(ctx, "4.14")
+	if err != nil {
+		t.Fatalf("pending after mark: %v", err)
+	}
+	if len(pending) != 1 || pending[0].ID != 2 {
+		t.Fatalf("pending after mark %+v", pending)
+	}
+	if err := users.MarkReleaseNote(ctx, 2, "4.14", now); err != nil {
+		t.Fatalf("mark 2: %v", err)
+	}
+	pending, err = users.PendingReleaseNotes(ctx, "4.14")
+	if err != nil {
+		t.Fatalf("pending done: %v", err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("pending done %+v", pending)
+	}
+}

@@ -23,6 +23,10 @@ packages:
     interfaces:
       Cache: {}
       Notifier: {}
+  finbot/internal/release:
+    interfaces:
+      Sender: {}
+      Users: {}
   finbot/internal/service:
     interfaces:
       BankRepository: {}

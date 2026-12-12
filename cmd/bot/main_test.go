@@ -23,6 +23,7 @@ func TestRunMissingToken(t *testing.T) {
 	t.Setenv("FX_FRESH_TTL", "")
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
+	t.Setenv("RELEASE_NOTE", "")
 
 	err := run(context.Background())
 	if err == nil {
@@ -45,6 +46,7 @@ func TestRunMissingDatabaseURL(t *testing.T) {
 	t.Setenv("FX_FRESH_TTL", "")
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
+	t.Setenv("RELEASE_NOTE", "")
 
 	err := run(context.Background())
 	if err == nil {
@@ -67,6 +69,7 @@ func TestRunInvalidDatabaseURL(t *testing.T) {
 	t.Setenv("FX_FRESH_TTL", "")
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
+	t.Setenv("RELEASE_NOTE", "")
 
 	err := run(context.Background())
 	if err == nil {
@@ -89,6 +92,7 @@ func TestRunMissingRedisURL(t *testing.T) {
 	t.Setenv("FX_FRESH_TTL", "")
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
+	t.Setenv("RELEASE_NOTE", "")
 
 	err := run(context.Background())
 	if err == nil {
@@ -111,6 +115,7 @@ func TestRunInvalidRedisURL(t *testing.T) {
 	t.Setenv("FX_FRESH_TTL", "")
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
+	t.Setenv("RELEASE_NOTE", "")
 
 	err := run(context.Background())
 	if err == nil {
@@ -133,6 +138,7 @@ func TestRunUnreachablePostgres(t *testing.T) {
 	t.Setenv("FX_FRESH_TTL", "")
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
+	t.Setenv("RELEASE_NOTE", "")
 
 	err := run(context.Background())
 	if err == nil {

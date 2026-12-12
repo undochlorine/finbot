@@ -100,9 +100,18 @@ var md = Catalog{
 	BanksChanged:               `Бэнчиле с-ау скимбат. Нимик н-а фост трансферат. Ынчепе дин ноу ку /transfer.`,
 	TransferredFXFmt:           "💸 Ам трансферат %s дин \"%s\" ын \"%s\" ка %s.\n%s: %s.\n%s: %s.",
 	ConvertedFmt:               "💸 Ам конвертит %s ын %s ын \"%s\".\n%s: %s.\n%s: %s.",
-	LanguageSetFmt:             "Лимба сетатэ ла %s.",
-	LanguageNameEN:             "English",
-	LanguageNameRU:             "Russian",
-	LanguageNameUK:             "Ukrainian",
-	LanguageNameMD:             "Молдовеняскэ",
+	ReleaseNote: "Че есте ноу\n\n" +
+		"О банкэ поате цине май мулте валюте.\n\n" +
+		"/add, /spend ши /set ынтрябэ валюта. " +
+		"/add Holiday 100 PLN адаугэ ачя валютэ.\n\n" +
+		"/transfer Holiday Gifts 50 тот трансферэ имедиат ачеяшь валютэ.\n\n" +
+		"Пентру скимб, скрие амбеле валюте. " +
+		"/transfer Holiday USD Gifts PLN 50 скимбэ ынтре доуэ бэнчь. " +
+		"/transfer Holiday USD PLN 50 скимбэ ын ачеяшь банкэ. " +
+		"Везь амбеле суме ши курсул, ши баний се мутэ нумай дупэ «Да».",
+	LanguageSetFmt: "Лимба сетатэ ла %s.",
+	LanguageNameEN: "English",
+	LanguageNameRU: "Russian",
+	LanguageNameUK: "Ukrainian",
+	LanguageNameMD: "Молдовеняскэ",
 }

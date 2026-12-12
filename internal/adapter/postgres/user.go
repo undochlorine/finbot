@@ -8,8 +8,11 @@ import (
 	"time"
 
 	"finbot/internal/domain"
+	"finbot/internal/release"
 	"finbot/internal/service"
 )
+
+var _ release.Users = (*UserRepository)(nil)
 
 var _ service.UserRepository = (*UserRepository)(nil)
 
@@ -148,6 +151,60 @@ func (r *UserRepository) SetLocale(ctx context.Context, userID domain.UserID, lo
 	n, err := res.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("set locale rows: %w", err)
+	}
+	if n == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *UserRepository) PendingReleaseNotes(
+	ctx context.Context,
+	noteID string,
+) (out []domain.ReleaseRecipient, err error) {
+	rows, err := conn(ctx, r.db).QueryContext(ctx, `
+		SELECT telegram_id, locale
+		FROM users
+		WHERE release_note IS DISTINCT FROM $1
+		ORDER BY telegram_id`, noteID)
+	if err != nil {
+		return nil, fmt.Errorf("pending release notes: %w", err)
+	}
+	defer func() {
+		if cerr := rows.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("pending release notes close: %w", cerr)
+		}
+	}()
+	out = make([]domain.ReleaseRecipient, 0)
+	for rows.Next() {
+		var user domain.ReleaseRecipient
+		if err = rows.Scan(&user.ID, &user.Locale); err != nil {
+			return nil, fmt.Errorf("scan release note user: %w", err)
+		}
+		out = append(out, user)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("pending release notes: %w", err)
+	}
+	return out, nil
+}
+
+func (r *UserRepository) MarkReleaseNote(
+	ctx context.Context,
+	userID domain.UserID,
+	noteID string,
+	at time.Time,
+) error {
+	res, err := conn(ctx, r.db).ExecContext(ctx, `
+		UPDATE users
+		SET release_note = $1, updated_at = $2
+		WHERE telegram_id = $3`, noteID, utcTime(at), userID)
+	if err != nil {
+		return fmt.Errorf("mark release note: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("mark release note rows: %w", err)
 	}
 	if n == 0 {
 		return domain.ErrUserNotFound

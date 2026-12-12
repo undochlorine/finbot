@@ -54,6 +54,8 @@ Add and set currency buttons: one row of currencies already on that bank (displa
 
 **Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. There is no `v1:currency:` callback.
 
+**Release notes:** on startup the bot sends the compiled note once to every user who has not received that note id, in the user's locale, or English when the locale is empty. A restart does not send the same note again. `RELEASE_NOTE=off` sends nothing. Blank or unset sends the note.
+
 Card shape, catalogs `en`, `ru`, `uk`, `md`:
 
 ```text

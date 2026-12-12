@@ -40,6 +40,7 @@ Every SQL query that is per-user is filtered by `user_id`.
 - `locale` TEXT NOT NULL DEFAULT `'en'` — Stage 3 rows are `en`. New signups insert empty until the `/start` language pick; `/language` updates it. Known codes: `en`, `ru`, `uk`, `md`.
 - `referred_by` BIGINT NULL — Telegram id of the referrer; set once on first `/start` payload
 - `last_currency` TEXT NOT NULL DEFAULT `'USD'` — added by `002_currency_usd`. `Upsert` leaves the column untouched, so a later `/start` keeps the stored value. `SetLastCurrency` updates it when a code is applied (`/newbank`, `/add`, `/spend`, `/set`, `/transfer`).
+- `release_note` TEXT NULL — added by `006_release_note`. The id of the release note last sent to that user. NULL until the first successful send. A failed send leaves it unchanged so the next start retries.
 
 ## banks
 

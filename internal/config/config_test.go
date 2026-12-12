@@ -412,6 +412,27 @@ func TestParseConfigENVFILEMissing(t *testing.T) {
 	}
 }
 
+func TestParseReleaseNote(t *testing.T) {
+	resetParseEnv(t)
+	t.Setenv("BOT_TOKEN", "tok")
+	t.Setenv("DATABASE_URL", testDatabaseURL)
+	t.Setenv("REDIS_URL", testRedisURL)
+
+	t.Setenv("RELEASE_NOTE", " OFF ")
+	got, err := ParseConfig(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Release.Note != "off" {
+		t.Fatalf("note %q", got.Release.Note)
+	}
+
+	t.Setenv("RELEASE_NOTE", "later")
+	if _, err := ParseConfig(context.Background()); err == nil {
+		t.Fatal("expected error")
+	}
+}
+
 func TestLogConfigSlogLevel(t *testing.T) {
 	if (LogConfig{Level: ""}).SlogLevel() != slog.LevelInfo {
 		t.Fatal("empty defaults to info")
@@ -449,6 +470,7 @@ func resetParseEnv(t *testing.T) {
 	t.Setenv("FX_FRESH_TTL", "")
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
+	t.Setenv("RELEASE_NOTE", "")
 }
 
 func defaultFX() fx.Config {

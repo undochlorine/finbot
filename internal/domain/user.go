@@ -22,6 +22,11 @@ func KnownLocale(locale string) bool {
 	}
 }
 
+type ReleaseRecipient struct {
+	ID     UserID
+	Locale string
+}
+
 type User struct {
 	TelegramID      UserID
 	Username        string
