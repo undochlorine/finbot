@@ -29,6 +29,7 @@ packages:
       Users: {}
   finbot/internal/service:
     interfaces:
+      AutomationRepository: {}
       BankRepository: {}
       Clock: {}
       OperationRepository: {}

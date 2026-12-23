@@ -9,6 +9,7 @@ import (
 
 type Service struct {
 	banks         BankRepository
+	automations   AutomationRepository
 	users         UserRepository
 	ops           OperationRepository
 	tx            Transactor
@@ -19,6 +20,7 @@ type Service struct {
 
 func New(
 	banks BankRepository,
+	automations AutomationRepository,
 	users UserRepository,
 	ops OperationRepository,
 	tx Transactor,
@@ -32,6 +34,7 @@ func New(
 	}
 	return &Service{
 		banks:         banks,
+		automations:   automations,
 		users:         users,
 		ops:           ops,
 		tx:            tx,

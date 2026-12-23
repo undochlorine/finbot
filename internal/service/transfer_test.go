@@ -173,7 +173,10 @@ func newFXSvc(t *testing.T) (
 	ops := mocks.NewMockOperationRepository(t)
 	clock := mocks.NewMockClock(t)
 	rates := mocks.NewMockRateProvider(t)
-	svc := New(banks, users, ops, passthroughTx(t), clock, testCfg(168*time.Hour, domain.CurrencyUSD), rates)
+	svc := New(
+		banks, mocks.NewMockAutomationRepository(t), users, ops, passthroughTx(t), clock,
+		testCfg(168*time.Hour, domain.CurrencyUSD), rates,
+	)
 	return svc, banks, ops, clock, users, rates
 }
 

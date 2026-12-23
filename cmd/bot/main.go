@@ -74,6 +74,7 @@ func run(ctx context.Context) error {
 	}
 	svc := service.New(
 		postgres.NewBankRepository(db),
+		postgres.NewAutomationRepository(db),
 		users,
 		postgres.NewOperationRepository(db),
 		postgres.NewTransactor(db),

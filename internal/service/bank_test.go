@@ -143,7 +143,10 @@ func TestCreateBankUsesArgumentNotConfig(t *testing.T) {
 	banks := mocks.NewMockBankRepository(t)
 	users := mocks.NewMockUserRepository(t)
 	clock := mocks.NewMockClock(t)
-	svc := New(banks, users, mocks.NewMockOperationRepository(t), passthroughTx(t), clock, testCfg(time.Hour, "EUR"), nil)
+	svc := New(
+		banks, mocks.NewMockAutomationRepository(t), users, mocks.NewMockOperationRepository(t),
+		passthroughTx(t), clock, testCfg(time.Hour, "EUR"), nil,
+	)
 
 	in := bareBank(userA, 0, "Holiday", true)
 	created := bareBank(userA, 1, "Holiday", true)

@@ -58,6 +58,16 @@ func TestOpenIsIdempotent(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("schema_migrations 003_operation_currency rows = %d, want 1", n)
 	}
+
+	err = second.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM schema_migrations WHERE version = $1`, "008_automations",
+	).Scan(&n)
+	if err != nil {
+		t.Fatalf("count 008_automations: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("schema_migrations 008_automations rows = %d, want 1", n)
+	}
 }
 
 func TestOpenCreatesExpectedSchema(t *testing.T) {
