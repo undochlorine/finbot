@@ -129,7 +129,7 @@ func TestCreateAutomation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, autos, banks, ops, clock := newAutomationSvc(t)
+			svc, autos, banks, ops, clock, _ := newAutomationSvc(t)
 			if tt.setup != nil {
 				tt.setup(autos, banks, clock)
 			}
@@ -151,7 +151,7 @@ func TestCreateAutomation(t *testing.T) {
 
 func TestCreateAutomationRejectsForeignBank(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, clock := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, _ := newAutomationSvc(t)
 	clock.EXPECT().Now().Return(fixedNow())
 	banks.EXPECT().GetByID(ctx, userA, int64(9)).Return(domain.Bank{}, domain.ErrBankNotFound)
 
@@ -166,7 +166,7 @@ func TestCreateAutomationRejectsForeignBank(t *testing.T) {
 func TestCreateAutomationDuplicateName(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
-	svc, autos, banks, _, clock := newAutomationSvc(t)
+	svc, autos, banks, _, clock, _ := newAutomationSvc(t)
 	clock.EXPECT().Now().Return(now)
 	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(sampleBank(userA, 7, "Holiday", 0, true), nil)
 	autos.EXPECT().GetByName(ctx, userA, "salary").Return(domain.Automation{ID: 1, Name: "Salary"}, nil)
@@ -181,7 +181,7 @@ func TestCreateAutomationDuplicateName(t *testing.T) {
 func TestResetAutomationReplacesStepsAndKeepsName(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
-	svc, autos, banks, ops, clock := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, _ := newAutomationSvc(t)
 	existing := domain.Automation{
 		ID: 3, UserID: userA, Name: "Salary",
 		Steps: []domain.AutomationStep{{
@@ -213,7 +213,7 @@ func TestResetAutomationReplacesStepsAndKeepsName(t *testing.T) {
 
 func TestDeleteAutomationDoesNotMutateBanks(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, _ := newAutomationSvc(t)
+	svc, autos, banks, ops, _, _ := newAutomationSvc(t)
 	autos.EXPECT().Delete(ctx, userA, int64(3)).Return(nil)
 
 	require.NoError(t, svc.DeleteAutomation(ctx, userA, 3))
@@ -225,7 +225,7 @@ func TestDeleteAutomationDoesNotMutateBanks(t *testing.T) {
 
 func TestGetAndListAutomations(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, _, _, _ := newAutomationSvc(t)
+	svc, autos, _, _, _, _ := newAutomationSvc(t)
 	want := domain.Automation{ID: 3, UserID: userA, Name: "Salary"}
 	autos.EXPECT().Get(ctx, userA, int64(3)).Return(want, nil)
 	autos.EXPECT().GetByName(ctx, userA, "Salary").Return(want, nil)
@@ -244,9 +244,230 @@ func TestGetAndListAutomations(t *testing.T) {
 	require.Equal(t, []domain.Automation{want}, list)
 }
 
+func TestRunAutomationAddCreatesMissingUSDOnUSDTBank(t *testing.T) {
+	ctx := context.Background()
+	now := fixedNow()
+	svc, autos, banks, ops, clock, users := newAutomationSvc(t)
+	usdt := sampleBank(userA, 7, "Holiday", 0, true)
+	usdt.Balances = []domain.Balance{{Currency: domain.CurrencyUSDT, Amount: 10000}}
+	added := usdt
+	added.Balances = []domain.Balance{
+		{Currency: domain.CurrencyUSDT, Amount: 10000},
+		{Currency: domain.CurrencyUSD, Amount: 25000},
+	}
+	added.UpdatedAt = now
+	automation := domain.Automation{
+		ID: 3, UserID: userA, Name: "Salary",
+		Steps: []domain.AutomationStep{{
+			Position: 1, Kind: domain.AutomationKindAdd, BankID: 7,
+			Currency: domain.CurrencyUSD, AmountCents: 25000,
+		}},
+	}
+
+	autos.EXPECT().Get(ctx, userA, int64(3)).Return(automation, nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(usdt, nil)
+	clock.EXPECT().Now().Return(now)
+	banks.EXPECT().UpsertBalance(ctx, userA, int64(7), domain.CurrencyUSD, domain.Money(25000), now).
+		Return(added, nil)
+	after := domain.Money(25000)
+	ops.EXPECT().Append(ctx, matchOp(
+		userA, domain.OperationAdd, 25000, 7, &after, domain.CurrencyUSD, "Holiday", now,
+	)).Return(nil)
+	users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
+
+	got, results, err := svc.Run(ctx, userA, 3)
+	require.NoError(t, err)
+	require.Equal(t, automation, got)
+	require.Equal(t, []domain.AutomationResult{{
+		Kind: domain.AutomationKindAdd, BankName: "Holiday", Currency: domain.CurrencyUSD,
+		Amount: 25000, Before: 0, After: 25000,
+	}}, results)
+}
+
+func TestRunAutomationSpendMissingCurrencyWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, autos, banks, ops, _, users := newAutomationSvc(t)
+	usdt := sampleBank(userA, 7, "Holiday", 0, true)
+	usdt.Balances = []domain.Balance{{Currency: domain.CurrencyUSDT, Amount: 10000}}
+	automation := domain.Automation{
+		ID: 3, UserID: userA, Name: "Salary",
+		Steps: []domain.AutomationStep{{
+			Position: 1, Kind: domain.AutomationKindSpend, BankID: 7,
+			Currency: domain.CurrencyUSD, AmountCents: 2000,
+		}},
+	}
+
+	autos.EXPECT().Get(ctx, userA, int64(3)).Return(automation, nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(usdt, nil)
+
+	_, _, err := svc.Run(ctx, userA, 3)
+	require.ErrorIs(t, err, domain.ErrCurrencyNotInBank)
+	require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
+	require.True(t, ops.AssertNotCalled(t, "Append"))
+	require.True(t, users.AssertNotCalled(t, "SetLastCurrency"))
+}
+
+func TestRunAutomationMissingBankWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, autos, banks, ops, _, users := newAutomationSvc(t)
+	automation := domain.Automation{
+		ID: 3, UserID: userA, Name: "Salary",
+		Steps: []domain.AutomationStep{{
+			Position: 1, Kind: domain.AutomationKindAdd, BankID: 7,
+			Currency: domain.CurrencyUSD, AmountCents: 25000,
+		}},
+	}
+
+	autos.EXPECT().Get(ctx, userA, int64(3)).Return(automation, nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(domain.Bank{}, domain.ErrBankNotFound)
+
+	_, _, err := svc.Run(ctx, userA, 3)
+	require.ErrorIs(t, err, domain.ErrBankNotFound)
+	require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
+	require.True(t, ops.AssertNotCalled(t, "Append"))
+	require.True(t, users.AssertNotCalled(t, "SetLastCurrency"))
+}
+
+func TestRunAutomationAppliesStepsInPositionOrder(t *testing.T) {
+	ctx := context.Background()
+	now := fixedNow()
+	svc, autos, banks, ops, clock, users := newAutomationSvc(t)
+	start := sampleBank(userA, 7, "Holiday", 10000, true)
+	afterAdd := withUSD(start, 35000)
+	afterAdd.UpdatedAt = now
+	afterSpend := withUSD(start, 33000)
+	afterSpend.UpdatedAt = now
+	automation := domain.Automation{
+		ID: 3, UserID: userA, Name: "Salary",
+		Steps: []domain.AutomationStep{
+			{
+				Position: 1, Kind: domain.AutomationKindAdd, BankID: 7,
+				Currency: domain.CurrencyUSD, AmountCents: 25000,
+			},
+			{
+				Position: 2, Kind: domain.AutomationKindSpend, BankID: 7,
+				Currency: domain.CurrencyUSD, AmountCents: 2000,
+			},
+		},
+	}
+
+	autos.EXPECT().Get(ctx, userA, int64(3)).Return(automation, nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(start, nil).Once()
+	clock.EXPECT().Now().Return(now)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(start, nil).Once()
+	banks.EXPECT().UpsertBalance(ctx, userA, int64(7), domain.CurrencyUSD, domain.Money(35000), now).
+		Return(afterAdd, nil)
+	added := domain.Money(35000)
+	ops.EXPECT().Append(ctx, matchOp(
+		userA, domain.OperationAdd, 25000, 7, &added, domain.CurrencyUSD, "Holiday", now,
+	)).Return(nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(afterAdd, nil).Once()
+	banks.EXPECT().UpsertBalance(ctx, userA, int64(7), domain.CurrencyUSD, domain.Money(33000), now).
+		Return(afterSpend, nil)
+	spent := domain.Money(33000)
+	ops.EXPECT().Append(ctx, matchOp(
+		userA, domain.OperationSpend, 2000, 7, &spent, domain.CurrencyUSD, "Holiday", now,
+	)).Return(nil)
+	users.EXPECT().SetLastCurrency(ctx, userA, domain.CurrencyUSD, now).Return(nil)
+
+	got, results, err := svc.Run(ctx, userA, 3)
+	require.NoError(t, err)
+	require.Equal(t, automation, got)
+	require.Equal(t, []domain.AutomationResult{
+		{
+			Kind: domain.AutomationKindAdd, BankName: "Holiday", Currency: domain.CurrencyUSD,
+			Amount: 25000, Before: 10000, After: 35000,
+		},
+		{
+			Kind: domain.AutomationKindSpend, BankName: "Holiday", Currency: domain.CurrencyUSD,
+			Amount: 2000, Before: 35000, After: 33000,
+		},
+	}, results)
+}
+
+func TestRunAutomationSecondStepFailureDoesNotSetLastCurrency(t *testing.T) {
+	ctx := context.Background()
+	now := fixedNow()
+	svc, autos, banks, ops, clock, users := newAutomationSvc(t)
+	holiday := sampleBank(userA, 7, "Holiday", 10000, true)
+	afterAdd := withUSD(holiday, 35000)
+	afterAdd.UpdatedAt = now
+	live := sampleBank(userA, 8, "Live", 0, true)
+	live.Balances = []domain.Balance{{Currency: domain.CurrencyUSDT, Amount: 5000}}
+	automation := domain.Automation{
+		ID: 3, UserID: userA, Name: "Salary",
+		Steps: []domain.AutomationStep{
+			{
+				Position: 1, Kind: domain.AutomationKindAdd, BankID: 7,
+				Currency: domain.CurrencyUSD, AmountCents: 25000,
+			},
+			{
+				Position: 2, Kind: domain.AutomationKindSpend, BankID: 8,
+				Currency: domain.CurrencyUSD, AmountCents: 2000,
+			},
+		},
+	}
+
+	autos.EXPECT().Get(ctx, userA, int64(3)).Return(automation, nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(holiday, nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(8)).Return(live, nil)
+	clock.EXPECT().Now().Return(now)
+	banks.EXPECT().UpsertBalance(ctx, userA, int64(7), domain.CurrencyUSD, domain.Money(35000), now).
+		Return(afterAdd, nil)
+	added := domain.Money(35000)
+	ops.EXPECT().Append(ctx, matchOp(
+		userA, domain.OperationAdd, 25000, 7, &added, domain.CurrencyUSD, "Holiday", now,
+	)).Return(nil)
+
+	_, _, err := svc.Run(ctx, userA, 3)
+	require.ErrorIs(t, err, domain.ErrCurrencyNotInBank)
+	require.True(t, users.AssertNotCalled(t, "SetLastCurrency"))
+}
+
+func TestRunAutomationFillWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, autos, banks, ops, _, users := newAutomationSvc(t)
+	automation := domain.Automation{
+		ID: 3, UserID: userA, Name: "Salary",
+		Steps: []domain.AutomationStep{{
+			Position: 1, Kind: domain.AutomationKindFill, BankID: 7,
+			Currency: domain.CurrencyUSD, AmountCents: 50000,
+		}},
+	}
+
+	autos.EXPECT().Get(ctx, userA, int64(3)).Return(automation, nil)
+	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(sampleBank(userA, 7, "Holiday", 0, true), nil)
+
+	_, _, err := svc.Run(ctx, userA, 3)
+	require.ErrorIs(t, err, domain.ErrAutomationFillUnavailable)
+	require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
+	require.True(t, ops.AssertNotCalled(t, "Append"))
+	require.True(t, users.AssertNotCalled(t, "SetLastCurrency"))
+}
+
+func TestRunAutomationMissingAutomationWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, autos, banks, ops, _, users := newAutomationSvc(t)
+	autos.EXPECT().Get(ctx, userA, int64(3)).Return(domain.Automation{}, domain.ErrAutomationNotFound)
+
+	_, _, err := svc.Run(ctx, userA, 3)
+	require.ErrorIs(t, err, domain.ErrAutomationNotFound)
+	require.True(t, banks.AssertNotCalled(t, "GetByID"))
+	require.True(t, banks.AssertNotCalled(t, "UpsertBalance"))
+	require.True(t, ops.AssertNotCalled(t, "Append"))
+	require.True(t, users.AssertNotCalled(t, "SetLastCurrency"))
+}
+
 func newAutomationSvc(
 	t *testing.T,
-) (*Service, *mocks.MockAutomationRepository, *mocks.MockBankRepository, *mocks.MockOperationRepository, *mocks.MockClock) {
+) (
+	*Service,
+	*mocks.MockAutomationRepository,
+	*mocks.MockBankRepository,
+	*mocks.MockOperationRepository,
+	*mocks.MockClock,
+	*mocks.MockUserRepository,
+) {
 	t.Helper()
 	banks := mocks.NewMockBankRepository(t)
 	autos := mocks.NewMockAutomationRepository(t)
@@ -254,5 +475,5 @@ func newAutomationSvc(
 	ops := mocks.NewMockOperationRepository(t)
 	clock := mocks.NewMockClock(t)
 	return New(banks, autos, users, ops, passthroughTx(t), clock, testCfg(168*time.Hour, "USD"), nil),
-		autos, banks, ops, clock
+		autos, banks, ops, clock, users
 }

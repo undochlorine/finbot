@@ -199,6 +199,112 @@ func TestAutomationMutationsLeaveMoneyUnchanged(t *testing.T) {
 	}
 }
 
+func TestRunAutomationWritesBalancesAndOperations(t *testing.T) {
+	db := mustOpenReset(t)
+	ctx := context.Background()
+	svc := testService(db, domain.CurrencyUSD)
+	if _, err := svc.UpsertUser(ctx, 1, "alice"); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	holiday, err := svc.CreateBank(ctx, 1, "Holiday", true, domain.CurrencyUSDT)
+	if err != nil {
+		t.Fatalf("holiday: %v", err)
+	}
+	live, err := svc.CreateBank(ctx, 1, "Live", true, domain.CurrencyUSD)
+	if err != nil {
+		t.Fatalf("live: %v", err)
+	}
+	if _, err := svc.Add(ctx, 1, live.ID, domain.CurrencyUSD, 5000); err != nil {
+		t.Fatalf("seed live: %v", err)
+	}
+
+	created, err := svc.CreateAutomation(ctx, 1, "Salary", []domain.AutomationStep{
+		{Kind: domain.AutomationKindAdd, BankID: holiday.ID, Currency: domain.CurrencyUSD, AmountCents: 25000},
+		{Kind: domain.AutomationKindSpend, BankID: live.ID, Currency: domain.CurrencyUSD, AmountCents: 2000},
+	})
+	if err != nil {
+		t.Fatalf("create automation: %v", err)
+	}
+
+	beforeOps := countSQL(t, db, `SELECT COUNT(*) FROM operations`)
+	if _, _, err := svc.Run(ctx, 1, created.ID); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	gotHoliday, err := svc.Get(ctx, 1, holiday.ID)
+	if err != nil {
+		t.Fatalf("get holiday: %v", err)
+	}
+	usd, ok := gotHoliday.Amount(domain.CurrencyUSD)
+	if !ok || usd != 25000 {
+		t.Fatalf("holiday usd %+v", gotHoliday.Balances)
+	}
+	usdt, ok := gotHoliday.Amount(domain.CurrencyUSDT)
+	if !ok || usdt != 0 {
+		t.Fatalf("holiday usdt %+v", gotHoliday.Balances)
+	}
+	gotLive, err := svc.Get(ctx, 1, live.ID)
+	if err != nil {
+		t.Fatalf("get live: %v", err)
+	}
+	liveUSD, ok := gotLive.Amount(domain.CurrencyUSD)
+	if !ok || liveUSD != 3000 {
+		t.Fatalf("live %+v", gotLive.Balances)
+	}
+	if countSQL(t, db, `SELECT COUNT(*) FROM operations`) != beforeOps+2 {
+		t.Fatalf("operations after run")
+	}
+
+	var last string
+	if err := db.QueryRowContext(ctx, `SELECT last_currency FROM users WHERE telegram_id = $1`, 1).Scan(&last); err != nil {
+		t.Fatalf("last_currency: %v", err)
+	}
+	if last != domain.CurrencyUSD {
+		t.Fatalf("last_currency %q, want USD", last)
+	}
+}
+
+func TestRunAutomationFailedSpendLeavesMoneyUnchanged(t *testing.T) {
+	db := mustOpenReset(t)
+	ctx := context.Background()
+	svc := testService(db, domain.CurrencyUSD)
+	if _, err := svc.UpsertUser(ctx, 1, "alice"); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	holiday, err := svc.CreateBank(ctx, 1, "Holiday", true, domain.CurrencyUSD)
+	if err != nil {
+		t.Fatalf("holiday: %v", err)
+	}
+	if _, err := svc.Add(ctx, 1, holiday.ID, domain.CurrencyUSD, 10000); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	live, err := svc.CreateBank(ctx, 1, "Live", true, domain.CurrencyUSDT)
+	if err != nil {
+		t.Fatalf("live: %v", err)
+	}
+
+	created, err := svc.CreateAutomation(ctx, 1, "Salary", []domain.AutomationStep{
+		{Kind: domain.AutomationKindAdd, BankID: holiday.ID, Currency: domain.CurrencyUSD, AmountCents: 25000},
+		{Kind: domain.AutomationKindSpend, BankID: live.ID, Currency: domain.CurrencyUSD, AmountCents: 2000},
+	})
+	if err != nil {
+		t.Fatalf("create automation: %v", err)
+	}
+
+	beforeBalances := snapshotBalances(t, db)
+	beforeOps := countSQL(t, db, `SELECT COUNT(*) FROM operations`)
+	_, _, err = svc.Run(ctx, 1, created.ID)
+	if !errors.Is(err, domain.ErrCurrencyNotInBank) {
+		t.Fatalf("run: %v", err)
+	}
+	if snapshotBalances(t, db) != beforeBalances {
+		t.Fatalf("balances changed")
+	}
+	if countSQL(t, db, `SELECT COUNT(*) FROM operations`) != beforeOps {
+		t.Fatalf("operations changed")
+	}
+}
+
 func TestOpenRecordsAutomationsMigration(t *testing.T) {
 	db := mustOpen(t)
 	var n int

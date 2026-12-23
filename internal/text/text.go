@@ -96,6 +96,16 @@ type Catalog struct {
 	AutomationAddLineFmt          string
 	AutomationSpendLineFmt        string
 	AutomationFillLineFmt         string
+	AutomationConfirmAddLineFmt   string
+	AutomationConfirmSpendLineFmt string
+	AutomationResultLineFmt       string
+	AutomationSee                 string
+	AutomationRun                 string
+	AskRunAutomationConfirmFmt    string
+	AutomationRanFmt              string
+	AutomationRunCancelled        string
+	AutomationOutOfDate           string
+	AutomationFillUnavailable     string
 }
 
 type LanguageOption struct {
@@ -300,6 +310,26 @@ func (c Catalog) AutomationFillLine(bank, amount string) string {
 	return fmt.Sprintf(c.AutomationFillLineFmt, bank, amount)
 }
 
+func (c Catalog) AutomationConfirmAddLine(bank, balance, amount string) string {
+	return fmt.Sprintf(c.AutomationConfirmAddLineFmt, bank, balance, amount)
+}
+
+func (c Catalog) AutomationConfirmSpendLine(bank, balance, amount string) string {
+	return fmt.Sprintf(c.AutomationConfirmSpendLineFmt, bank, balance, amount)
+}
+
+func (c Catalog) AutomationResultLine(bank, before, after string) string {
+	return fmt.Sprintf(c.AutomationResultLineFmt, bank, before, after)
+}
+
+func (c Catalog) AskRunAutomationConfirm(name string) string {
+	return fmt.Sprintf(c.AskRunAutomationConfirmFmt, name)
+}
+
+func (c Catalog) AutomationRan(name string) string {
+	return fmt.Sprintf(c.AutomationRanFmt, name)
+}
+
 func (c Catalog) languageName(locale string) string {
 	switch locale {
 	case domain.LocaleRU:
@@ -369,6 +399,11 @@ var (
 	AutomationFinish          = en.AutomationFinish
 	AutomationDeleteCancelled = en.AutomationDeleteCancelled
 	AutomationMissingBank     = en.AutomationMissingBank
+	AutomationSee             = en.AutomationSee
+	AutomationRun             = en.AutomationRun
+	AutomationRunCancelled    = en.AutomationRunCancelled
+	AutomationOutOfDate       = en.AutomationOutOfDate
+	AutomationFillUnavailable = en.AutomationFillUnavailable
 )
 
 func BankCreated(name, unit string, included bool) string {
@@ -533,4 +568,24 @@ func AutomationSpendLine(bank, amount string) string {
 
 func AutomationFillLine(bank, amount string) string {
 	return en.AutomationFillLine(bank, amount)
+}
+
+func AutomationConfirmAddLine(bank, balance, amount string) string {
+	return en.AutomationConfirmAddLine(bank, balance, amount)
+}
+
+func AutomationConfirmSpendLine(bank, balance, amount string) string {
+	return en.AutomationConfirmSpendLine(bank, balance, amount)
+}
+
+func AutomationResultLine(bank, before, after string) string {
+	return en.AutomationResultLine(bank, before, after)
+}
+
+func AskRunAutomationConfirm(name string) string {
+	return en.AskRunAutomationConfirm(name)
+}
+
+func AutomationRan(name string) string {
+	return en.AutomationRan(name)
 }

@@ -1225,6 +1225,86 @@ func (_c *MockService_ResetAutomation_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// Run provides a mock function for the type MockService
+func (_mock *MockService) Run(ctx context.Context, userID domain.UserID, automationID int64) (domain.Automation, []domain.AutomationResult, error) {
+	ret := _mock.Called(ctx, userID, automationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Run")
+	}
+
+	var r0 domain.Automation
+	var r1 []domain.AutomationResult
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64) (domain.Automation, []domain.AutomationResult, error)); ok {
+		return returnFunc(ctx, userID, automationID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64) domain.Automation); ok {
+		r0 = returnFunc(ctx, userID, automationID)
+	} else {
+		r0 = ret.Get(0).(domain.Automation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64) []domain.AutomationResult); ok {
+		r1 = returnFunc(ctx, userID, automationID)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).([]domain.AutomationResult)
+		}
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, domain.UserID, int64) error); ok {
+		r2 = returnFunc(ctx, userID, automationID)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockService_Run_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Run'
+type MockService_Run_Call struct {
+	*mock.Call
+}
+
+// Run is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - automationID int64
+func (_e *MockService_Expecter) Run(ctx any, userID any, automationID any) *MockService_Run_Call {
+	return &MockService_Run_Call{Call: _e.mock.On("Run", ctx, userID, automationID)}
+}
+
+func (_c *MockService_Run_Call) Run(run func(ctx context.Context, userID domain.UserID, automationID int64)) *MockService_Run_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_Run_Call) Return(automation domain.Automation, automationResults []domain.AutomationResult, err error) *MockService_Run_Call {
+	_c.Call.Return(automation, automationResults, err)
+	return _c
+}
+
+func (_c *MockService_Run_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, automationID int64) (domain.Automation, []domain.AutomationResult, error)) *MockService_Run_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Set provides a mock function for the type MockService
 func (_mock *MockService) Set(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error) {
 	ret := _mock.Called(ctx, userID, bankID, currency, amount)

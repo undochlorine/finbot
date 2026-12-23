@@ -146,6 +146,115 @@ func (s *Service) ListAutomations(ctx context.Context, userID domain.UserID) ([]
 	return automations, nil
 }
 
+func (s *Service) Run(
+	ctx context.Context,
+	userID domain.UserID,
+	automationID int64,
+) (domain.Automation, []domain.AutomationResult, error) {
+	var ran domain.Automation
+	var results []domain.AutomationResult
+	if err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		automation, err := s.automations.Get(ctx, userID, automationID)
+		if err != nil {
+			return fmt.Errorf("get automation: %w", err)
+		}
+		if err := s.requireAutomationBanks(ctx, userID, automation.Steps); err != nil {
+			return err
+		}
+		applied, err := s.applyAutomationSteps(ctx, userID, automation.Steps)
+		if err != nil {
+			return err
+		}
+		ran = automation
+		results = applied
+		return nil
+	}); err != nil {
+		return domain.Automation{}, nil, fmt.Errorf("run automation: %w", err)
+	}
+	return ran, results, nil
+}
+
+func (s *Service) applyAutomationSteps(
+	ctx context.Context,
+	userID domain.UserID,
+	steps []domain.AutomationStep,
+) ([]domain.AutomationResult, error) {
+	var lastCode string
+	var lastAt time.Time
+	results := make([]domain.AutomationResult, 0, len(steps))
+	for _, step := range steps {
+		if step.Kind == domain.AutomationKindFill {
+			return nil, domain.ErrAutomationFillUnavailable
+		}
+		code, err := domain.ParseCurrency(step.Currency)
+		if err != nil {
+			return nil, fmt.Errorf("currency: %w", err)
+		}
+		updated, typ, err := s.applyAutomationMoney(ctx, userID, step, code)
+		if err != nil {
+			return nil, err
+		}
+		after, _ := updated.Amount(code)
+		before := after - step.AmountCents
+		if step.Kind == domain.AutomationKindSpend {
+			before = after + step.AmountCents
+		}
+		if err := s.appendOp(ctx, domain.Operation{
+			UserID:       userID,
+			BankID:       ptr(updated.ID),
+			Type:         typ,
+			Amount:       step.AmountCents,
+			BalanceAfter: ptr(after),
+			Currency:     code,
+			Meta:         updated.Name,
+			CreatedAt:    updated.UpdatedAt,
+		}); err != nil {
+			return nil, err
+		}
+		results = append(results, domain.AutomationResult{
+			Kind:     step.Kind,
+			BankName: updated.Name,
+			Currency: code,
+			Amount:   step.AmountCents,
+			Before:   before,
+			After:    after,
+		})
+		lastCode = code
+		lastAt = updated.UpdatedAt
+	}
+	if lastCode == "" {
+		return nil, domain.ErrEmptyAutomationSteps
+	}
+	if err := s.users.SetLastCurrency(ctx, userID, lastCode, lastAt); err != nil {
+		return nil, fmt.Errorf("set last currency: %w", err)
+	}
+	return results, nil
+}
+
+func (s *Service) applyAutomationMoney(
+	ctx context.Context,
+	userID domain.UserID,
+	step domain.AutomationStep,
+	code string,
+) (domain.Bank, domain.OperationType, error) {
+	switch step.Kind {
+	case domain.AutomationKindAdd:
+		updated, err := s.shift(ctx, userID, step.BankID, code, step.AmountCents, true)
+		if err != nil {
+			return domain.Bank{}, "", err
+		}
+		return updated, domain.OperationAdd, nil
+	case domain.AutomationKindSpend:
+		updated, err := s.shift(ctx, userID, step.BankID, code, -step.AmountCents, false)
+		if err != nil {
+			return domain.Bank{}, "", err
+		}
+		return updated, domain.OperationSpend, nil
+	default:
+		return domain.Bank{}, "", domain.ErrInvalidAutomationStep
+	}
+}
+
 func prepareAutomationSteps(steps []domain.AutomationStep) ([]domain.AutomationStep, error) {
 	if len(steps) == 0 {
 		return nil, domain.ErrEmptyAutomationSteps

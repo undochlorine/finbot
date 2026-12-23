@@ -85,6 +85,11 @@ type Service interface {
 	GetAutomation(ctx context.Context, userID domain.UserID, automationID int64) (domain.Automation, error)
 	GetAutomationByName(ctx context.Context, userID domain.UserID, name string) (domain.Automation, error)
 	ListAutomations(ctx context.Context, userID domain.UserID) ([]domain.Automation, error)
+	Run(
+		ctx context.Context,
+		userID domain.UserID,
+		automationID int64,
+	) (domain.Automation, []domain.AutomationResult, error)
 }
 
 var _ HTTPClient = (*http.Client)(nil)

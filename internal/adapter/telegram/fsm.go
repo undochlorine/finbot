@@ -62,6 +62,10 @@ const (
 	callbackAutomationDelPrefix   = callbackAutomationPrefix + "del:"
 	callbackAutomationDelOK       = callbackAutomationDelPrefix + "ok"
 	callbackAutomationDelNo       = callbackAutomationDelPrefix + "no"
+	callbackAutomationSeePrefix   = callbackAutomationPrefix + "see:"
+	callbackAutomationRunPrefix   = callbackAutomationPrefix + "run:"
+	callbackAutomationRunOK       = callbackAutomationRunPrefix + "ok"
+	callbackAutomationRunNo       = callbackAutomationRunPrefix + "no"
 	callbackResetAutomationPrefix = "v1:" + domain.CommandResetAutomation + ":"
 )
 

@@ -32,9 +32,9 @@ The process registers these with Telegram `setMyCommands` on startup so clients 
 | `/newautomation` | Ask name → duplicate-name error stays on the name step → say the listed operations are not applied yet → collect `add`/`spend` steps until **Finish**. Finish stays on screen for the whole loop, including before the first step. Finish with zero steps stays on the loop. Shortcut: `/newautomation Salary`. Zero banks point at `/newbank` and do not open the loop. Defining does not change balances. |
 | `/resetautomation` | Pick an automation (buttons or name) → same step collection as create, from scratch. The name stays. **Finish** replaces the stored steps. `/cancel` keeps the old steps. Zero banks point at `/newbank`. |
 | `/deleteautomation` | Pick an automation → confirm → delete the automation only. Banks stay. Shortcut: `/deleteautomation Salary`. |
-| `/automations` | One row button per automation. Read-only: it does not replace an in-flight FSM. Empty list points at `/newautomation`. Until `4.22.3`, a tap is **See operations**. |
+| `/automations` | One row button per automation. Read-only: it does not replace an in-flight FSM. Empty list points at `/newautomation`. A tap offers **See operations** and **Run** on separate rows. See operations prints the recipe. Run shows `Run "Salary"?` plus confirm lines, then Yes/No. Yes applies add and spend in one transaction. No and `/cancel` write nothing. A stored `fill` step is refused until `4.22.4`. |
 
-**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands, automation **Run** (`4.22.3`) and fill-to-cap (`4.22.4`). `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
+**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands, and fill-to-cap (`4.22.4`). `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
 
 **Empty state:** if the user has no banks, mutating/list commands say so and point to `/newbank`.
 
@@ -56,7 +56,7 @@ Amount questions name the unit and still ask for a number: `How much should I ad
 
 Add and set currency buttons: one row of currencies already on that bank (display label, rank order), then the picker row (`€`, `$`, `USDT`, plus `last_currency` when it is outside those three) with any code already shown removed. Spend and transfer source buttons are only the balances on that bank. Buttons reuse `v1:ccy:CODE`.
 
-**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`, `v1:automation:<id>`, `v1:automation:add`, `v1:automation:spend`, `v1:automation:finish`, `v1:automation:bank:<bankID>`, `v1:automation:del:<id>`, `v1:automation:del:ok`, `v1:automation:del:no`, `v1:resetautomation:<id>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. Automation callbacks carry ids, not amounts; the FSM holds the draft. There is no `v1:currency:` callback.
+**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`, `v1:automation:<id>`, `v1:automation:see:<id>`, `v1:automation:run:<id>`, `v1:automation:run:ok`, `v1:automation:run:no`, `v1:automation:add`, `v1:automation:spend`, `v1:automation:finish`, `v1:automation:bank:<bankID>`, `v1:automation:del:<id>`, `v1:automation:del:ok`, `v1:automation:del:no`, `v1:resetautomation:<id>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. Automation callbacks carry ids, not amounts; the FSM holds the draft. Run confirm callbacks carry no amounts; the FSM holds the automation id. There is no `v1:currency:` callback.
 
 See-operations card, English source, one line per step, definition order, `FormatMoney`. Use the bank name as it is now. If the bank was deleted, keep the line and mark the bank as missing:
 
@@ -65,6 +65,22 @@ Salary
 Travelling += $250.00
 Gifts += $100.00
 Live -= $20.00
+```
+
+Run confirm, English source. The name appears only in `Run "Salary"?`. Each line shows the live starting balance of that currency. Two steps on one bank both show that starting balance:
+
+```text
+Run "Salary"?
+Travelling ($240.00) += $250.00
+Live ($40.00) -= $20.00
+```
+
+Success lists each step's own before and after, definition order:
+
+```text
+💸 Ran "Salary".
+Travelling $240.00 -> $490.00
+Live $40.00 -> $20.00
 ```
 
 **Release notes:** the only text is `internal/release/note.md`. On startup a background pass loads every user and sends the block for that user's locale (`en`, `ru`, `uk`, `md`), or the English block when the locale is empty or missing. A failed send is logged and is not retried. The pass does not record recipients. The same file text is not sent on a later start; a changed file is sent to everyone again. `RELEASE_NOTE=ignore` or `RELEASE_NOTE=off` sends nothing. A file whose whole text is `ignore`, `off`, or empty also sends nothing. Blank or unset `RELEASE_NOTE` sends the file.
@@ -174,6 +190,7 @@ The table is a **baseline**, not a closed list. An implementer may add other off
 | Deleted | 🗑️ |
 | Automation saved or reset | ✅ |
 | Automation deleted | 🗑️ |
+| Automation ran | 💸 |
 | Toggled | ✅ |
 | Feedback thanks | 🙏 |
 | Renamed | ✏️ |

@@ -52,5 +52,5 @@ Pickup: `Follow AGENTS.md. Let's move to step 4.4` — then only the files that 
 | 4.22 | `todo` | [Automations (umbrella)](4.22-automations.md) |
 | 4.22.1 | `done` | [Automation model](4.22.1-automation-model.md) |
 | 4.22.2 | `done` | [Manage automations](4.22.2-automation-manage.md) |
-| 4.22.3 | `todo` | [Run add and spend](4.22.3-automation-run.md) |
+| 4.22.3 | `done` | [Run add and spend](4.22.3-automation-run.md) |
 | 4.22.4 | `todo` | [Fill to cap](4.22.4-automation-fill.md) |

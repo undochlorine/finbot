@@ -14,7 +14,11 @@ import (
 )
 
 const (
+	automationActionPick   = "pick"
 	automationActionSee    = "see"
+	automationActionRun    = "run"
+	automationActionRunOK  = "runok"
+	automationActionRunNo  = "runno"
 	automationActionAdd    = "add"
 	automationActionSpend  = "spend"
 	automationActionFinish = "finish"
@@ -611,6 +615,25 @@ func (h *Bot) deleteAutomationAndReply(
 	h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationDeleted(st.Name))
 }
 
+func (h *Bot) offerAutomationActions(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	id int64,
+) {
+	automation, err := h.svc.GetAutomation(ctx, userID, id)
+	if errors.Is(err, domain.ErrAutomationNotFound) {
+		reply(ctx, b, chatID, copyFrom(ctx).UnknownAutomation(strconv.FormatInt(id, 10)), nil)
+		return
+	}
+	if err != nil {
+		replyErr(ctx, b, chatID, "get automation", err)
+		return
+	}
+	reply(ctx, b, chatID, automation.Name, automationActionKeyboard(ctx, automation.ID))
+}
+
 func (h *Bot) seeAutomation(ctx context.Context, b *bot.Bot, chatID int64, userID domain.UserID, id int64) {
 	automation, err := h.svc.GetAutomation(ctx, userID, id)
 	if errors.Is(err, domain.ErrAutomationNotFound) {
@@ -627,6 +650,136 @@ func (h *Bot) seeAutomation(ctx context.Context, b *bot.Bot, chatID int64, userI
 		return
 	}
 	reply(ctx, b, chatID, card, nil)
+}
+
+func (h *Bot) askRunAutomation(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	id int64,
+) {
+	h.replacePending(ctx, b, chatID, userID)
+	automation, err := h.svc.GetAutomation(ctx, userID, id)
+	if errors.Is(err, domain.ErrAutomationNotFound) {
+		reply(ctx, b, chatID, copyFrom(ctx).UnknownAutomation(strconv.FormatInt(id, 10)), nil)
+		return
+	}
+	if err != nil {
+		replyErr(ctx, b, chatID, "get automation", err)
+		return
+	}
+	card, err := h.automationRunConfirmCard(ctx, userID, automation)
+	if err != nil {
+		replyErr(ctx, b, chatID, "format automation", err)
+		return
+	}
+	st := fsmState{
+		Flow:         domain.CommandAutomations,
+		Step:         stepConfirm,
+		Name:         automation.Name,
+		AutomationID: automation.ID,
+	}
+	msg := copyFrom(ctx).AskRunAutomationConfirm(automation.Name) + "\n" + card
+	h.prompt(ctx, b, chatID, userID, st, msg, runAutomationConfirmKeyboard(ctx))
+}
+
+func (h *Bot) continueRunAutomation(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	st fsmState,
+	raw string,
+) {
+	if st.Step != stepConfirm {
+		return
+	}
+	yes, parsed := parseYesNo(ctx, raw)
+	if !parsed {
+		card, err := h.runConfirmCard(ctx, userID, st)
+		if err != nil {
+			replyErr(ctx, b, chatID, "format automation", err)
+			return
+		}
+		h.prompt(ctx, b, chatID, userID, st, card, runAutomationConfirmKeyboard(ctx))
+		return
+	}
+	if yes {
+		h.commitRunAutomation(ctx, b, chatID, userID, st)
+		return
+	}
+	h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationRunCancelled)
+}
+
+func (h *Bot) runConfirmCard(ctx context.Context, userID domain.UserID, st fsmState) (string, error) {
+	automation, err := h.svc.GetAutomation(ctx, userID, st.AutomationID)
+	if err != nil {
+		return "", fmt.Errorf("get automation: %w", err)
+	}
+	card, err := h.automationRunConfirmCard(ctx, userID, automation)
+	if err != nil {
+		return "", err
+	}
+	return copyFrom(ctx).AskRunAutomationConfirm(automation.Name) + "\n" + card, nil
+}
+
+func (h *Bot) commitRunAutomation(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	st fsmState,
+) {
+	automation, results, err := h.svc.Run(ctx, userID, st.AutomationID)
+	if err != nil {
+		h.finishRunAutomationErr(ctx, b, chatID, userID, st, err)
+		return
+	}
+	h.done(ctx, b, chatID, userID, st, automationRunOutcome(ctx, automation.Name, results))
+}
+
+func (h *Bot) finishRunAutomationErr(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	st fsmState,
+	err error,
+) {
+	switch {
+	case errors.Is(err, domain.ErrAutomationNotFound):
+		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).UnknownAutomation(st.Name))
+	case errors.Is(err, domain.ErrBankNotFound):
+		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationOutOfDate)
+	case errors.Is(err, domain.ErrAutomationFillUnavailable):
+		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationFillUnavailable)
+	case errors.Is(err, domain.ErrCurrencyNotInBank):
+		h.done(ctx, b, chatID, userID, st, h.missingRunCurrency(ctx, userID, st))
+	default:
+		logHandlerErr(userID, domain.CommandAutomations, "run automation", err)
+		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).SomethingWentWrong)
+	}
+}
+
+func (h *Bot) missingRunCurrency(ctx context.Context, userID domain.UserID, st fsmState) string {
+	automation, err := h.svc.GetAutomation(ctx, userID, st.AutomationID)
+	if err != nil {
+		return copyFrom(ctx).SomethingWentWrong
+	}
+	for _, step := range automation.Steps {
+		if step.Kind != domain.AutomationKindSpend {
+			continue
+		}
+		bank, bankErr := h.svc.Get(ctx, userID, step.BankID)
+		if bankErr != nil {
+			continue
+		}
+		if _, found := bank.Amount(step.Currency); !found {
+			return copyFrom(ctx).CurrencyNotInBank(bank.Name, step.Currency)
+		}
+	}
+	return copyFrom(ctx).SomethingWentWrong
 }
 
 func (h *Bot) automationCard(ctx context.Context, userID domain.UserID, automation domain.Automation) (string, error) {
@@ -654,6 +807,55 @@ func (h *Bot) automationCard(ctx context.Context, userID domain.UserID, automati
 		}
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+func (h *Bot) automationRunConfirmCard(
+	ctx context.Context,
+	userID domain.UserID,
+	automation domain.Automation,
+) (string, error) {
+	lines := make([]string, 0, len(automation.Steps))
+	c := copyFrom(ctx)
+	for _, step := range automation.Steps {
+		bankName := c.AutomationMissingBank
+		balance := domain.Money(0)
+		bank, err := h.svc.Get(ctx, userID, step.BankID)
+		switch {
+		case err == nil:
+			bankName = bank.Name
+			if amount, found := bank.Amount(step.Currency); found {
+				balance = amount
+			}
+		case errors.Is(err, domain.ErrBankNotFound):
+		default:
+			return "", fmt.Errorf("get bank: %w", err)
+		}
+		amount := domain.FormatMoney(step.AmountCents, step.Currency)
+		current := domain.FormatMoney(balance, step.Currency)
+		switch step.Kind {
+		case domain.AutomationKindSpend:
+			lines = append(lines, c.AutomationConfirmSpendLine(bankName, current, amount))
+		case domain.AutomationKindFill:
+			lines = append(lines, c.AutomationFillLine(bankName, amount))
+		default:
+			lines = append(lines, c.AutomationConfirmAddLine(bankName, current, amount))
+		}
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+func automationRunOutcome(ctx context.Context, name string, results []domain.AutomationResult) string {
+	lines := make([]string, 0, len(results)+1)
+	lines = append(lines, copyFrom(ctx).AutomationRan(name))
+	c := copyFrom(ctx)
+	for _, result := range results {
+		lines = append(lines, c.AutomationResultLine(
+			result.BankName,
+			domain.FormatMoney(result.Before, result.Currency),
+			domain.FormatMoney(result.After, result.Currency),
+		))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (h *Bot) handleResetAutomationCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
@@ -689,9 +891,16 @@ func (h *Bot) handleAutomationCallback(ctx context.Context, b *bot.Bot, update *
 	}
 	userID := domain.UserID(update.CallbackQuery.From.ID)
 	chatID := callbackChatID(update)
-	if action == automationActionSee {
+	if action == automationActionPick || action == automationActionSee || action == automationActionRun {
 		ctx = withCommand(ctx, domain.CommandAutomations)
-		h.seeAutomation(ctx, b, chatID, userID, id)
+		switch action {
+		case automationActionPick:
+			h.offerAutomationActions(ctx, b, chatID, userID, id)
+		case automationActionSee:
+			h.seeAutomation(ctx, b, chatID, userID, id)
+		case automationActionRun:
+			h.askRunAutomation(ctx, b, chatID, userID, id)
+		}
 		return
 	}
 	st, loaded := h.loadCallbackFSM(ctx, b, update)
@@ -700,6 +909,18 @@ func (h *Bot) handleAutomationCallback(ctx context.Context, b *bot.Bot, update *
 	}
 	ctx = withCommand(ctx, st.Flow)
 	switch action {
+	case automationActionRunOK:
+		if st.Flow != domain.CommandAutomations || st.Step != stepConfirm {
+			h.stripStale(ctx, b, update, st)
+			return
+		}
+		h.commitRunAutomation(ctx, b, chatID, userID, st)
+	case automationActionRunNo:
+		if st.Flow != domain.CommandAutomations || st.Step != stepConfirm {
+			h.stripStale(ctx, b, update, st)
+			return
+		}
+		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationRunCancelled)
 	case automationActionAdd:
 		if !automationDraftPick(st) {
 			h.stripStale(ctx, b, update, st)
@@ -766,6 +987,10 @@ func parseAutomationCallback(data string) (action string, id int64, ok bool) {
 		return automationActionDelOK, 0, true
 	case callbackAutomationDelNo:
 		return automationActionDelNo, 0, true
+	case callbackAutomationRunOK:
+		return automationActionRunOK, 0, true
+	case callbackAutomationRunNo:
+		return automationActionRunNo, 0, true
 	}
 	if id, found := parsePrefixedID(data, callbackAutomationBankPrefix); found {
 		return automationActionBank, id, true
@@ -773,8 +998,14 @@ func parseAutomationCallback(data string) (action string, id int64, ok bool) {
 	if id, found := parsePrefixedID(data, callbackAutomationDelPrefix); found {
 		return automationActionDel, id, true
 	}
-	if id, found := parsePrefixedID(data, callbackAutomationPrefix); found {
+	if id, found := parsePrefixedID(data, callbackAutomationSeePrefix); found {
 		return automationActionSee, id, true
+	}
+	if id, found := parsePrefixedID(data, callbackAutomationRunPrefix); found {
+		return automationActionRun, id, true
+	}
+	if id, found := parsePrefixedID(data, callbackAutomationPrefix); found {
+		return automationActionPick, id, true
 	}
 	return "", 0, false
 }
@@ -822,6 +1053,27 @@ func deleteAutomationConfirmKeyboard(ctx context.Context) *models.InlineKeyboard
 		InlineKeyboard: [][]models.InlineKeyboardButton{{
 			{Text: c.Yes, CallbackData: callbackAutomationDelOK},
 			{Text: c.No, CallbackData: callbackAutomationDelNo},
+		}},
+	}
+}
+
+func automationActionKeyboard(ctx context.Context, id int64) *models.InlineKeyboardMarkup {
+	c := copyFrom(ctx)
+	sid := strconv.FormatInt(id, 10)
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: c.AutomationSee, CallbackData: callbackAutomationSeePrefix + sid}},
+			{{Text: c.AutomationRun, CallbackData: callbackAutomationRunPrefix + sid}},
+		},
+	}
+}
+
+func runAutomationConfirmKeyboard(ctx context.Context) *models.InlineKeyboardMarkup {
+	c := copyFrom(ctx)
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{{
+			{Text: c.Yes, CallbackData: callbackAutomationRunOK},
+			{Text: c.No, CallbackData: callbackAutomationRunNo},
 		}},
 	}
 }

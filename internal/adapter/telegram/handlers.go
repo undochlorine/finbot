@@ -182,6 +182,9 @@ func (h *Bot) handlePendingInput(ctx context.Context, b *bot.Bot, update *models
 	case domain.CommandDeleteAutomation:
 		st.note(msgID)
 		h.continueDeleteAutomation(ctx, b, chatID, userID, st, update.Message.Text)
+	case domain.CommandAutomations:
+		st.note(msgID)
+		h.continueRunAutomation(ctx, b, chatID, userID, st, update.Message.Text)
 	case commandFeedback:
 		h.progressFeedback(ctx, b, chatID, userID, st, from.Username, update.Message.Text)
 	}

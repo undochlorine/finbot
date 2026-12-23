@@ -25,6 +25,15 @@ type AutomationStep struct {
 	AmountCents Money
 }
 
+type AutomationResult struct {
+	Kind     string
+	BankName string
+	Currency string
+	Amount   Money
+	Before   Money
+	After    Money
+}
+
 func ValidAutomationKind(kind string) bool {
 	switch kind {
 	case AutomationKindAdd, AutomationKindSpend, AutomationKindFill:
