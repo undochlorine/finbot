@@ -24,6 +24,10 @@ var ru = Catalog{
 /banks - список всех банков
 /total - сумма банков, входящих в итог
 /all - список банков и итог
+/newautomation - создать автоматизацию
+/resetautomation - заменить операции автоматизации
+/deleteautomation - удалить автоматизацию
+/automations - список автоматизаций
 /cancel - отменить текущий шаг
 /feedback - отправить отзыв администратору
 
@@ -104,4 +108,27 @@ var ru = Catalog{
 	LanguageNameRU:             "русский",
 	LanguageNameUK:             "украинский",
 	LanguageNameMD:             "молдавский",
+
+	NewAutomationAskName: "Как назвать эту автоматизацию?",
+	InvalidAutomationName: "Название автоматизации не может быть пустым. " +
+		"Отправьте /newautomation, чтобы попробовать снова.",
+	NoAutomations:             "У вас пока нет автоматизаций. Создайте одну командой /newautomation.",
+	AskAutomation:             "Какая автоматизация?",
+	AutomationNotApplied:      "Операции, которые вы укажете дальше, пока не применяются к банкам.",
+	NeedAutomationStep:        "Добавьте хотя бы одну операцию, затем нажмите Готово.",
+	AutomationAdd:             "Добавить",
+	AutomationSpend:           "Списать",
+	AutomationFinish:          "Готово",
+	AutomationDeleteCancelled: "Хорошо, ничего не удалено.",
+	AutomationMissingBank:     "банк отсутствует",
+	AutomationNameTakenFmt:    `У вас уже есть автоматизация с названием «%s». Выберите другое имя.`,
+	UnknownAutomationFmt: "Я не знаю автоматизацию с названием «%s». " +
+		"Отправьте /automations, чтобы увидеть список.",
+	AskDeleteAutomationConfirmFmt: `Удалить автоматизацию «%s»? Банки останутся.`,
+	AutomationDeletedFmt:          `🗑️ Автоматизация «%s» удалена.`,
+	AutomationCreatedFmt:          `✅ Автоматизация «%s» сохранена. Банки не изменились.`,
+	AutomationResetFmt:            `✅ Операции автоматизации «%s» заменены. Банки не изменились.`,
+	AutomationAddLineFmt:          `%s += %s`,
+	AutomationSpendLineFmt:        `%s -= %s`,
+	AutomationFillLineFmt:         `%s пополнить до %s`,
 }

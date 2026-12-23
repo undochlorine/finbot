@@ -28,6 +28,10 @@ func menuCommands() []models.BotCommand {
 		{Command: domain.CommandBanks, Description: text.CmdDescBanks},
 		{Command: domain.CommandTotal, Description: text.CmdDescTotal},
 		{Command: domain.CommandAll, Description: text.CmdDescAll},
+		{Command: domain.CommandNewAutomation, Description: text.CmdDescNewAutomation},
+		{Command: domain.CommandResetAutomation, Description: text.CmdDescResetAutomation},
+		{Command: domain.CommandDeleteAutomation, Description: text.CmdDescDeleteAutomation},
+		{Command: domain.CommandAutomations, Description: text.CmdDescAutomations},
 		{Command: commandCancel, Description: text.CmdDescCancel},
 		{Command: commandFeedback, Description: text.CmdDescFeedback},
 	}

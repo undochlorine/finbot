@@ -17,10 +17,19 @@ func NewMockRateProvider(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockRateProvider {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockRateProvider{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -73,7 +82,7 @@ type MockRateProvider_Quote_Call struct {
 //   - ctx context.Context
 //   - from string
 //   - to string
-func (_e *MockRateProvider_Expecter) Quote(ctx interface{}, from interface{}, to interface{}) *MockRateProvider_Quote_Call {
+func (_e *MockRateProvider_Expecter) Quote(ctx any, from any, to any) *MockRateProvider_Quote_Call {
 	return &MockRateProvider_Quote_Call{Call: _e.mock.On("Quote", ctx, from, to)}
 }
 

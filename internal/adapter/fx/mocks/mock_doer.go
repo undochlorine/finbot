@@ -16,10 +16,19 @@ func NewMockDoer(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockDoer {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockDoer{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -72,7 +81,7 @@ type MockDoer_Do_Call struct {
 
 // Do is a helper method to define mock.On call
 //   - request *http.Request
-func (_e *MockDoer_Expecter) Do(request interface{}) *MockDoer_Do_Call {
+func (_e *MockDoer_Expecter) Do(request any) *MockDoer_Do_Call {
 	return &MockDoer_Do_Call{Call: _e.mock.On("Do", request)}
 }
 

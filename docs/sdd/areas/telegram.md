@@ -29,8 +29,12 @@ The process registers these with Telegram `setMyCommands` on startup so clients 
 | `/feedback` | Ask for text → forward to `ADMIN_TELEGRAM_ID` (user id + username + body) → thank the user. If admin id is unset, say unavailable. No inbox table. |
 | `/rename` | Pick bank (buttons or arg) → type the new name. Duplicate-name error stays on the name step. Recasing the same bank is allowed. Shortcut: `/rename Travelling`. If that full name is missing, `/rename Travelling Holiday` renames `Travelling` → `Holiday`. |
 | `/transfer` | From-bank → source currency → to-bank (includes the source bank) → destination currency → amount. One source balance skips the source-currency step. Same currency writes immediately, creates a missing destination row, and does not quote. Different currencies, including two currencies in one bank, show both amounts and the rate (`1:30`) and write only after Yes (`v1:transfer:fx:ok` / `v1:transfer:fx:no`). The same bank and the same currency is rejected. Zero banks point at `/newbank`. One bank with one currency points at `/add` or `/newbank`. One bank with two or more currencies skips both bank steps. |
+| `/newautomation` | Ask name → duplicate-name error stays on the name step → say the listed operations are not applied yet → collect `add`/`spend` steps until **Finish**. Finish stays on screen for the whole loop, including before the first step. Finish with zero steps stays on the loop. Shortcut: `/newautomation Salary`. Zero banks point at `/newbank` and do not open the loop. Defining does not change balances. |
+| `/resetautomation` | Pick an automation (buttons or name) → same step collection as create, from scratch. The name stays. **Finish** replaces the stored steps. `/cancel` keeps the old steps. Zero banks point at `/newbank`. |
+| `/deleteautomation` | Pick an automation → confirm → delete the automation only. Banks stay. Shortcut: `/deleteautomation Salary`. |
+| `/automations` | One row button per automation. Read-only: it does not replace an in-flight FSM. Empty list points at `/newautomation`. Until `4.22.3`, a tap is **See operations**. |
 
-**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands. `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
+**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands, automation **Run** (`4.22.3`) and fill-to-cap (`4.22.4`). `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
 
 **Empty state:** if the user has no banks, mutating/list commands say so and point to `/newbank`.
 
@@ -52,7 +56,16 @@ Amount questions name the unit and still ask for a number: `How much should I ad
 
 Add and set currency buttons: one row of currencies already on that bank (display label, rank order), then the picker row (`€`, `$`, `USDT`, plus `last_currency` when it is outside those three) with any code already shown removed. Spend and transfer source buttons are only the balances on that bank. Buttons reuse `v1:ccy:CODE`.
 
-**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. There is no `v1:currency:` callback.
+**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`, `v1:automation:<id>`, `v1:automation:add`, `v1:automation:spend`, `v1:automation:finish`, `v1:automation:bank:<bankID>`, `v1:automation:del:<id>`, `v1:automation:del:ok`, `v1:automation:del:no`, `v1:resetautomation:<id>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. Automation callbacks carry ids, not amounts; the FSM holds the draft. There is no `v1:currency:` callback.
+
+See-operations card, English source, one line per step, definition order, `FormatMoney`. Use the bank name as it is now. If the bank was deleted, keep the line and mark the bank as missing:
+
+```text
+Salary
+Travelling += $250.00
+Gifts += $100.00
+Live -= $20.00
+```
 
 **Release notes:** the only text is `internal/release/note.md`. On startup a background pass loads every user and sends the block for that user's locale (`en`, `ru`, `uk`, `md`), or the English block when the locale is empty or missing. A failed send is logged and is not retried. The pass does not record recipients. The same file text is not sent on a later start; a changed file is sent to everyone again. `RELEASE_NOTE=ignore` or `RELEASE_NOTE=off` sends nothing. A file whose whole text is `ignore`, `off`, or empty also sends nothing. Blank or unset `RELEASE_NOTE` sends the file.
 
@@ -94,7 +107,7 @@ The chat should read as a ledger: what the user asked for, and what changed. Wiz
 | Recovered validation prompts | Invalid amount/name, name taken: gone once the flow succeeds or is cancelled |
 | Replaced flow | Starting `/spend` while `/add` is pending deletes the add wizard. No extra `Canceled.` |
 
-**Mechanism:** FSM `prompt_id` is the one bot message to edit. `sweep_ids` are extra messages (typed answers) deleted on success, `/cancel`, or replace. Expired callback: edit that message to expired, strip buttons. Stale callback on a leftover message: delete it. Delete/edit failures are logged; the outcome still goes out.
+**Mechanism:** FSM `prompt_id` is the one bot message to edit. `sweep_ids` are extra messages (typed answers) deleted on success, `/cancel`, or replace. During `/newautomation` and `/resetautomation`, an accepted typed name, bank, currency, or amount is deleted as soon as the draft restates it. Expired callback: edit that message to expired, strip buttons. Stale callback on a leftover message: delete it. Delete/edit failures are logged; the outcome still goes out.
 
 **Do not delete:** slash commands, outcomes, `/feedback` text, `/start` `/help` `/banks` `/total` `/all` replies.
 
@@ -131,13 +144,15 @@ The FIFO only orders. `WithNotAsyncHandlers` alone is not the fix: it serializes
 
 | Pattern | Keep | Drop |
 | --- | --- | --- |
-| Consecutive identical **idempotent** slash text (`/help`, `/start`, `/banks`, `/total`, `/all`, `/bank <name>`) | first | the rest of the run |
-| Consecutive identical **empty wizard starts** (`/newbank`, `/add`, `/spend`, `/set`, `/delete`, `/toggle`, `/bank`, `/rename`, `/transfer`, `/feedback`, `/language`, `/cancel` with no args) | first | the rest of the run |
-| Empty wizard start whose **next waiting slash** is also a flow-start (would replace per FSM polish) | the later flow-start | the empty one. **Do not** drop if the next item is `/cancel`, `/help`, `/start`, `/banks`, `/total`, `/all`, or a typed/callback update |
+| Consecutive identical **idempotent** slash text (`/help`, `/start`, `/banks`, `/total`, `/all`, `/bank <name>`, `/automations`) | first | the rest of the run |
+| Consecutive identical **empty wizard starts** (`/newbank`, `/add`, `/spend`, `/set`, `/delete`, `/toggle`, `/bank`, `/rename`, `/transfer`, `/newautomation`, `/resetautomation`, `/deleteautomation`, `/feedback`, `/language`, `/cancel` with no args) | first | the rest of the run |
+| Empty wizard start whose **next waiting slash** is also a flow-start (would replace per FSM polish) | the later flow-start | the empty one. **Do not** drop if the next item is `/cancel`, `/help`, `/start`, `/banks`, `/total`, `/all`, `/automations`, or a typed/callback update |
 | Consecutive identical `/newbank <same name>` | first | later copies (second would be name-taken) |
 | Consecutive identical `/delete <same name>` | first | later copies (second would be unknown bank) |
+| Consecutive identical `/newautomation <same name>` | first | later copies (second would be name-taken) |
+| Consecutive identical `/deleteautomation <same name>` | first | later copies (second would be unknown automation) |
 
-**Do not collapse:** `/add` `/spend` `/set` shortcuts even when the line is identical (two `/add Travelling 100` are two adds); non-consecutive duplicates (`/help` `/banks` `/help` runs help twice); callbacks; typed FSM answers; `/feedback` message bodies.
+**Do not collapse:** `/add` `/spend` `/set` shortcuts even when the line is identical (two `/add Travelling 100` are two adds); two different automation names; non-consecutive duplicates (`/help` `/banks` `/help` runs help twice); callbacks; typed FSM answers; `/feedback` message bodies.
 
 Collapsed items are **not** answered with an extra “skipped” line. The user’s slash messages stay in chat (hygiene keeps them).
 
@@ -157,6 +172,8 @@ The table is a **baseline**, not a closed list. An implementer may add other off
 | Spent | 💸 |
 | Set | ✅ |
 | Deleted | 🗑️ |
+| Automation saved or reset | ✅ |
+| Automation deleted | 🗑️ |
 | Toggled | ✅ |
 | Feedback thanks | 🙏 |
 | Renamed | ✏️ |

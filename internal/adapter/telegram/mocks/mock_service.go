@@ -17,10 +17,19 @@ func NewMockService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -75,7 +84,7 @@ type MockService_Add_Call struct {
 //   - bankID int64
 //   - currency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Add(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}) *MockService_Add_Call {
+func (_e *MockService_Expecter) Add(ctx any, userID any, bankID any, currency any, amount any) *MockService_Add_Call {
 	return &MockService_Add_Call{Call: _e.mock.On("Add", ctx, userID, bankID, currency, amount)}
 }
 
@@ -166,7 +175,7 @@ type MockService_All_Call struct {
 // All is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID domain.UserID
-func (_e *MockService_Expecter) All(ctx interface{}, userID interface{}) *MockService_All_Call {
+func (_e *MockService_Expecter) All(ctx any, userID any) *MockService_All_Call {
 	return &MockService_All_Call{Call: _e.mock.On("All", ctx, userID)}
 }
 
@@ -240,7 +249,7 @@ type MockService_Convert_Call struct {
 //   - sourceCurrency string
 //   - destCurrency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Convert(ctx interface{}, sourceCurrency interface{}, destCurrency interface{}, amount interface{}) *MockService_Convert_Call {
+func (_e *MockService_Expecter) Convert(ctx any, sourceCurrency any, destCurrency any, amount any) *MockService_Convert_Call {
 	return &MockService_Convert_Call{Call: _e.mock.On("Convert", ctx, sourceCurrency, destCurrency, amount)}
 }
 
@@ -282,6 +291,84 @@ func (_c *MockService_Convert_Call) RunAndReturn(run func(ctx context.Context, s
 	return _c
 }
 
+// CreateAutomation provides a mock function for the type MockService
+func (_mock *MockService) CreateAutomation(ctx context.Context, userID domain.UserID, name string, steps []domain.AutomationStep) (domain.Automation, error) {
+	ret := _mock.Called(ctx, userID, name, steps)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateAutomation")
+	}
+
+	var r0 domain.Automation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, string, []domain.AutomationStep) (domain.Automation, error)); ok {
+		return returnFunc(ctx, userID, name, steps)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, string, []domain.AutomationStep) domain.Automation); ok {
+		r0 = returnFunc(ctx, userID, name, steps)
+	} else {
+		r0 = ret.Get(0).(domain.Automation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, string, []domain.AutomationStep) error); ok {
+		r1 = returnFunc(ctx, userID, name, steps)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockService_CreateAutomation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateAutomation'
+type MockService_CreateAutomation_Call struct {
+	*mock.Call
+}
+
+// CreateAutomation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - name string
+//   - steps []domain.AutomationStep
+func (_e *MockService_Expecter) CreateAutomation(ctx any, userID any, name any, steps any) *MockService_CreateAutomation_Call {
+	return &MockService_CreateAutomation_Call{Call: _e.mock.On("CreateAutomation", ctx, userID, name, steps)}
+}
+
+func (_c *MockService_CreateAutomation_Call) Run(run func(ctx context.Context, userID domain.UserID, name string, steps []domain.AutomationStep)) *MockService_CreateAutomation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []domain.AutomationStep
+		if args[3] != nil {
+			arg3 = args[3].([]domain.AutomationStep)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_CreateAutomation_Call) Return(automation domain.Automation, err error) *MockService_CreateAutomation_Call {
+	_c.Call.Return(automation, err)
+	return _c
+}
+
+func (_c *MockService_CreateAutomation_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, name string, steps []domain.AutomationStep) (domain.Automation, error)) *MockService_CreateAutomation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateBank provides a mock function for the type MockService
 func (_mock *MockService) CreateBank(ctx context.Context, userID domain.UserID, name string, includeInTotal bool, currency string) (domain.Bank, error) {
 	ret := _mock.Called(ctx, userID, name, includeInTotal, currency)
@@ -319,7 +406,7 @@ type MockService_CreateBank_Call struct {
 //   - name string
 //   - includeInTotal bool
 //   - currency string
-func (_e *MockService_Expecter) CreateBank(ctx interface{}, userID interface{}, name interface{}, includeInTotal interface{}, currency interface{}) *MockService_CreateBank_Call {
+func (_e *MockService_Expecter) CreateBank(ctx any, userID any, name any, includeInTotal any, currency any) *MockService_CreateBank_Call {
 	return &MockService_CreateBank_Call{Call: _e.mock.On("CreateBank", ctx, userID, name, includeInTotal, currency)}
 }
 
@@ -392,7 +479,7 @@ type MockService_Delete_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
-func (_e *MockService_Expecter) Delete(ctx interface{}, userID interface{}, bankID interface{}) *MockService_Delete_Call {
+func (_e *MockService_Expecter) Delete(ctx any, userID any, bankID any) *MockService_Delete_Call {
 	return &MockService_Delete_Call{Call: _e.mock.On("Delete", ctx, userID, bankID)}
 }
 
@@ -425,6 +512,69 @@ func (_c *MockService_Delete_Call) Return(err error) *MockService_Delete_Call {
 }
 
 func (_c *MockService_Delete_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64) error) *MockService_Delete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteAutomation provides a mock function for the type MockService
+func (_mock *MockService) DeleteAutomation(ctx context.Context, userID domain.UserID, automationID int64) error {
+	ret := _mock.Called(ctx, userID, automationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteAutomation")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64) error); ok {
+		r0 = returnFunc(ctx, userID, automationID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockService_DeleteAutomation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteAutomation'
+type MockService_DeleteAutomation_Call struct {
+	*mock.Call
+}
+
+// DeleteAutomation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - automationID int64
+func (_e *MockService_Expecter) DeleteAutomation(ctx any, userID any, automationID any) *MockService_DeleteAutomation_Call {
+	return &MockService_DeleteAutomation_Call{Call: _e.mock.On("DeleteAutomation", ctx, userID, automationID)}
+}
+
+func (_c *MockService_DeleteAutomation_Call) Run(run func(ctx context.Context, userID domain.UserID, automationID int64)) *MockService_DeleteAutomation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_DeleteAutomation_Call) Return(err error) *MockService_DeleteAutomation_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockService_DeleteAutomation_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, automationID int64) error) *MockService_DeleteAutomation_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -464,7 +614,7 @@ type MockService_Get_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
-func (_e *MockService_Expecter) Get(ctx interface{}, userID interface{}, bankID interface{}) *MockService_Get_Call {
+func (_e *MockService_Expecter) Get(ctx any, userID any, bankID any) *MockService_Get_Call {
 	return &MockService_Get_Call{Call: _e.mock.On("Get", ctx, userID, bankID)}
 }
 
@@ -497,6 +647,150 @@ func (_c *MockService_Get_Call) Return(bank domain.Bank, err error) *MockService
 }
 
 func (_c *MockService_Get_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64) (domain.Bank, error)) *MockService_Get_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetAutomation provides a mock function for the type MockService
+func (_mock *MockService) GetAutomation(ctx context.Context, userID domain.UserID, automationID int64) (domain.Automation, error) {
+	ret := _mock.Called(ctx, userID, automationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetAutomation")
+	}
+
+	var r0 domain.Automation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64) (domain.Automation, error)); ok {
+		return returnFunc(ctx, userID, automationID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64) domain.Automation); ok {
+		r0 = returnFunc(ctx, userID, automationID)
+	} else {
+		r0 = ret.Get(0).(domain.Automation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64) error); ok {
+		r1 = returnFunc(ctx, userID, automationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockService_GetAutomation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetAutomation'
+type MockService_GetAutomation_Call struct {
+	*mock.Call
+}
+
+// GetAutomation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - automationID int64
+func (_e *MockService_Expecter) GetAutomation(ctx any, userID any, automationID any) *MockService_GetAutomation_Call {
+	return &MockService_GetAutomation_Call{Call: _e.mock.On("GetAutomation", ctx, userID, automationID)}
+}
+
+func (_c *MockService_GetAutomation_Call) Run(run func(ctx context.Context, userID domain.UserID, automationID int64)) *MockService_GetAutomation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_GetAutomation_Call) Return(automation domain.Automation, err error) *MockService_GetAutomation_Call {
+	_c.Call.Return(automation, err)
+	return _c
+}
+
+func (_c *MockService_GetAutomation_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, automationID int64) (domain.Automation, error)) *MockService_GetAutomation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetAutomationByName provides a mock function for the type MockService
+func (_mock *MockService) GetAutomationByName(ctx context.Context, userID domain.UserID, name string) (domain.Automation, error) {
+	ret := _mock.Called(ctx, userID, name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetAutomationByName")
+	}
+
+	var r0 domain.Automation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, string) (domain.Automation, error)); ok {
+		return returnFunc(ctx, userID, name)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, string) domain.Automation); ok {
+		r0 = returnFunc(ctx, userID, name)
+	} else {
+		r0 = ret.Get(0).(domain.Automation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, string) error); ok {
+		r1 = returnFunc(ctx, userID, name)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockService_GetAutomationByName_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetAutomationByName'
+type MockService_GetAutomationByName_Call struct {
+	*mock.Call
+}
+
+// GetAutomationByName is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - name string
+func (_e *MockService_Expecter) GetAutomationByName(ctx any, userID any, name any) *MockService_GetAutomationByName_Call {
+	return &MockService_GetAutomationByName_Call{Call: _e.mock.On("GetAutomationByName", ctx, userID, name)}
+}
+
+func (_c *MockService_GetAutomationByName_Call) Run(run func(ctx context.Context, userID domain.UserID, name string)) *MockService_GetAutomationByName_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_GetAutomationByName_Call) Return(automation domain.Automation, err error) *MockService_GetAutomationByName_Call {
+	_c.Call.Return(automation, err)
+	return _c
+}
+
+func (_c *MockService_GetAutomationByName_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, name string) (domain.Automation, error)) *MockService_GetAutomationByName_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -536,7 +830,7 @@ type MockService_GetByName_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - name string
-func (_e *MockService_Expecter) GetByName(ctx interface{}, userID interface{}, name interface{}) *MockService_GetByName_Call {
+func (_e *MockService_Expecter) GetByName(ctx any, userID any, name any) *MockService_GetByName_Call {
 	return &MockService_GetByName_Call{Call: _e.mock.On("GetByName", ctx, userID, name)}
 }
 
@@ -607,7 +901,7 @@ type MockService_LastCurrency_Call struct {
 // LastCurrency is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID domain.UserID
-func (_e *MockService_Expecter) LastCurrency(ctx interface{}, userID interface{}) *MockService_LastCurrency_Call {
+func (_e *MockService_Expecter) LastCurrency(ctx any, userID any) *MockService_LastCurrency_Call {
 	return &MockService_LastCurrency_Call{Call: _e.mock.On("LastCurrency", ctx, userID)}
 }
 
@@ -675,7 +969,7 @@ type MockService_List_Call struct {
 // List is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID domain.UserID
-func (_e *MockService_Expecter) List(ctx interface{}, userID interface{}) *MockService_List_Call {
+func (_e *MockService_Expecter) List(ctx any, userID any) *MockService_List_Call {
 	return &MockService_List_Call{Call: _e.mock.On("List", ctx, userID)}
 }
 
@@ -703,6 +997,74 @@ func (_c *MockService_List_Call) Return(banks []domain.Bank, err error) *MockSer
 }
 
 func (_c *MockService_List_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID) ([]domain.Bank, error)) *MockService_List_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListAutomations provides a mock function for the type MockService
+func (_mock *MockService) ListAutomations(ctx context.Context, userID domain.UserID) ([]domain.Automation, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAutomations")
+	}
+
+	var r0 []domain.Automation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID) ([]domain.Automation, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID) []domain.Automation); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.Automation)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockService_ListAutomations_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAutomations'
+type MockService_ListAutomations_Call struct {
+	*mock.Call
+}
+
+// ListAutomations is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+func (_e *MockService_Expecter) ListAutomations(ctx any, userID any) *MockService_ListAutomations_Call {
+	return &MockService_ListAutomations_Call{Call: _e.mock.On("ListAutomations", ctx, userID)}
+}
+
+func (_c *MockService_ListAutomations_Call) Run(run func(ctx context.Context, userID domain.UserID)) *MockService_ListAutomations_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_ListAutomations_Call) Return(automations []domain.Automation, err error) *MockService_ListAutomations_Call {
+	_c.Call.Return(automations, err)
+	return _c
+}
+
+func (_c *MockService_ListAutomations_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID) ([]domain.Automation, error)) *MockService_ListAutomations_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -743,7 +1105,7 @@ type MockService_Rename_Call struct {
 //   - userID domain.UserID
 //   - bankID int64
 //   - newName string
-func (_e *MockService_Expecter) Rename(ctx interface{}, userID interface{}, bankID interface{}, newName interface{}) *MockService_Rename_Call {
+func (_e *MockService_Expecter) Rename(ctx any, userID any, bankID any, newName any) *MockService_Rename_Call {
 	return &MockService_Rename_Call{Call: _e.mock.On("Rename", ctx, userID, bankID, newName)}
 }
 
@@ -785,6 +1147,84 @@ func (_c *MockService_Rename_Call) RunAndReturn(run func(ctx context.Context, us
 	return _c
 }
 
+// ResetAutomation provides a mock function for the type MockService
+func (_mock *MockService) ResetAutomation(ctx context.Context, userID domain.UserID, automationID int64, steps []domain.AutomationStep) (domain.Automation, error) {
+	ret := _mock.Called(ctx, userID, automationID, steps)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResetAutomation")
+	}
+
+	var r0 domain.Automation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, []domain.AutomationStep) (domain.Automation, error)); ok {
+		return returnFunc(ctx, userID, automationID, steps)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, []domain.AutomationStep) domain.Automation); ok {
+		r0 = returnFunc(ctx, userID, automationID, steps)
+	} else {
+		r0 = ret.Get(0).(domain.Automation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, []domain.AutomationStep) error); ok {
+		r1 = returnFunc(ctx, userID, automationID, steps)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockService_ResetAutomation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResetAutomation'
+type MockService_ResetAutomation_Call struct {
+	*mock.Call
+}
+
+// ResetAutomation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - automationID int64
+//   - steps []domain.AutomationStep
+func (_e *MockService_Expecter) ResetAutomation(ctx any, userID any, automationID any, steps any) *MockService_ResetAutomation_Call {
+	return &MockService_ResetAutomation_Call{Call: _e.mock.On("ResetAutomation", ctx, userID, automationID, steps)}
+}
+
+func (_c *MockService_ResetAutomation_Call) Run(run func(ctx context.Context, userID domain.UserID, automationID int64, steps []domain.AutomationStep)) *MockService_ResetAutomation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 []domain.AutomationStep
+		if args[3] != nil {
+			arg3 = args[3].([]domain.AutomationStep)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_ResetAutomation_Call) Return(automation domain.Automation, err error) *MockService_ResetAutomation_Call {
+	_c.Call.Return(automation, err)
+	return _c
+}
+
+func (_c *MockService_ResetAutomation_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, automationID int64, steps []domain.AutomationStep) (domain.Automation, error)) *MockService_ResetAutomation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Set provides a mock function for the type MockService
 func (_mock *MockService) Set(ctx context.Context, userID domain.UserID, bankID int64, currency string, amount domain.Money) (domain.Bank, error) {
 	ret := _mock.Called(ctx, userID, bankID, currency, amount)
@@ -822,7 +1262,7 @@ type MockService_Set_Call struct {
 //   - bankID int64
 //   - currency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Set(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}) *MockService_Set_Call {
+func (_e *MockService_Expecter) Set(ctx any, userID any, bankID any, currency any, amount any) *MockService_Set_Call {
 	return &MockService_Set_Call{Call: _e.mock.On("Set", ctx, userID, bankID, currency, amount)}
 }
 
@@ -895,7 +1335,7 @@ type MockService_SetLocale_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - locale string
-func (_e *MockService_Expecter) SetLocale(ctx interface{}, userID interface{}, locale interface{}) *MockService_SetLocale_Call {
+func (_e *MockService_Expecter) SetLocale(ctx any, userID any, locale any) *MockService_SetLocale_Call {
 	return &MockService_SetLocale_Call{Call: _e.mock.On("SetLocale", ctx, userID, locale)}
 }
 
@@ -958,7 +1398,7 @@ type MockService_SetReferredByIfEmpty_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - referredBy domain.UserID
-func (_e *MockService_Expecter) SetReferredByIfEmpty(ctx interface{}, userID interface{}, referredBy interface{}) *MockService_SetReferredByIfEmpty_Call {
+func (_e *MockService_Expecter) SetReferredByIfEmpty(ctx any, userID any, referredBy any) *MockService_SetReferredByIfEmpty_Call {
 	return &MockService_SetReferredByIfEmpty_Call{Call: _e.mock.On("SetReferredByIfEmpty", ctx, userID, referredBy)}
 }
 
@@ -1032,7 +1472,7 @@ type MockService_Spend_Call struct {
 //   - bankID int64
 //   - currency string
 //   - amount domain.Money
-func (_e *MockService_Expecter) Spend(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}) *MockService_Spend_Call {
+func (_e *MockService_Expecter) Spend(ctx any, userID any, bankID any, currency any, amount any) *MockService_Spend_Call {
 	return &MockService_Spend_Call{Call: _e.mock.On("Spend", ctx, userID, bankID, currency, amount)}
 }
 
@@ -1114,7 +1554,7 @@ type MockService_Toggle_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
-func (_e *MockService_Expecter) Toggle(ctx interface{}, userID interface{}, bankID interface{}) *MockService_Toggle_Call {
+func (_e *MockService_Expecter) Toggle(ctx any, userID any, bankID any) *MockService_Toggle_Call {
 	return &MockService_Toggle_Call{Call: _e.mock.On("Toggle", ctx, userID, bankID)}
 }
 
@@ -1187,7 +1627,7 @@ type MockService_Total_Call struct {
 // Total is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID domain.UserID
-func (_e *MockService_Expecter) Total(ctx interface{}, userID interface{}) *MockService_Total_Call {
+func (_e *MockService_Expecter) Total(ctx any, userID any) *MockService_Total_Call {
 	return &MockService_Total_Call{Call: _e.mock.On("Total", ctx, userID)}
 }
 
@@ -1265,7 +1705,7 @@ type MockService_Transfer_Call struct {
 //   - destCurrency string
 //   - amount domain.Money
 //   - confirmedDest domain.Money
-func (_e *MockService_Expecter) Transfer(ctx interface{}, userID interface{}, fromID interface{}, toID interface{}, sourceCurrency interface{}, destCurrency interface{}, amount interface{}, confirmedDest interface{}) *MockService_Transfer_Call {
+func (_e *MockService_Expecter) Transfer(ctx any, userID any, fromID any, toID any, sourceCurrency any, destCurrency any, amount any, confirmedDest any) *MockService_Transfer_Call {
 	return &MockService_Transfer_Call{Call: _e.mock.On("Transfer", ctx, userID, fromID, toID, sourceCurrency, destCurrency, amount, confirmedDest)}
 }
 
@@ -1362,7 +1802,7 @@ type MockService_UpsertUser_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - username string
-func (_e *MockService_Expecter) UpsertUser(ctx interface{}, userID interface{}, username interface{}) *MockService_UpsertUser_Call {
+func (_e *MockService_Expecter) UpsertUser(ctx any, userID any, username any) *MockService_UpsertUser_Call {
 	return &MockService_UpsertUser_Call{Call: _e.mock.On("UpsertUser", ctx, userID, username)}
 }
 

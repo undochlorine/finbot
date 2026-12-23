@@ -18,10 +18,19 @@ func NewMockUserRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockUserRepository {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockUserRepository{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -73,7 +82,7 @@ type MockUserRepository_LastCurrency_Call struct {
 // LastCurrency is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID domain.UserID
-func (_e *MockUserRepository_Expecter) LastCurrency(ctx interface{}, userID interface{}) *MockUserRepository_LastCurrency_Call {
+func (_e *MockUserRepository_Expecter) LastCurrency(ctx any, userID any) *MockUserRepository_LastCurrency_Call {
 	return &MockUserRepository_LastCurrency_Call{Call: _e.mock.On("LastCurrency", ctx, userID)}
 }
 
@@ -132,7 +141,7 @@ type MockUserRepository_SetLastCurrency_Call struct {
 //   - userID domain.UserID
 //   - code string
 //   - at time.Time
-func (_e *MockUserRepository_Expecter) SetLastCurrency(ctx interface{}, userID interface{}, code interface{}, at interface{}) *MockUserRepository_SetLastCurrency_Call {
+func (_e *MockUserRepository_Expecter) SetLastCurrency(ctx any, userID any, code any, at any) *MockUserRepository_SetLastCurrency_Call {
 	return &MockUserRepository_SetLastCurrency_Call{Call: _e.mock.On("SetLastCurrency", ctx, userID, code, at)}
 }
 
@@ -201,7 +210,7 @@ type MockUserRepository_SetLocale_Call struct {
 //   - userID domain.UserID
 //   - locale string
 //   - at time.Time
-func (_e *MockUserRepository_Expecter) SetLocale(ctx interface{}, userID interface{}, locale interface{}, at interface{}) *MockUserRepository_SetLocale_Call {
+func (_e *MockUserRepository_Expecter) SetLocale(ctx any, userID any, locale any, at any) *MockUserRepository_SetLocale_Call {
 	return &MockUserRepository_SetLocale_Call{Call: _e.mock.On("SetLocale", ctx, userID, locale, at)}
 }
 
@@ -269,7 +278,7 @@ type MockUserRepository_SetReferredByIfEmpty_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - referredBy domain.UserID
-func (_e *MockUserRepository_Expecter) SetReferredByIfEmpty(ctx interface{}, userID interface{}, referredBy interface{}) *MockUserRepository_SetReferredByIfEmpty_Call {
+func (_e *MockUserRepository_Expecter) SetReferredByIfEmpty(ctx any, userID any, referredBy any) *MockUserRepository_SetReferredByIfEmpty_Call {
 	return &MockUserRepository_SetReferredByIfEmpty_Call{Call: _e.mock.On("SetReferredByIfEmpty", ctx, userID, referredBy)}
 }
 
@@ -332,7 +341,7 @@ type MockUserRepository_TouchActivity_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - at time.Time
-func (_e *MockUserRepository_Expecter) TouchActivity(ctx interface{}, userID interface{}, at interface{}) *MockUserRepository_TouchActivity_Call {
+func (_e *MockUserRepository_Expecter) TouchActivity(ctx any, userID any, at any) *MockUserRepository_TouchActivity_Call {
 	return &MockUserRepository_TouchActivity_Call{Call: _e.mock.On("TouchActivity", ctx, userID, at)}
 }
 
@@ -403,7 +412,7 @@ type MockUserRepository_Upsert_Call struct {
 // Upsert is a helper method to define mock.On call
 //   - ctx context.Context
 //   - user domain.User
-func (_e *MockUserRepository_Expecter) Upsert(ctx interface{}, user interface{}) *MockUserRepository_Upsert_Call {
+func (_e *MockUserRepository_Expecter) Upsert(ctx any, user any) *MockUserRepository_Upsert_Call {
 	return &MockUserRepository_Upsert_Call{Call: _e.mock.On("Upsert", ctx, user)}
 }
 

@@ -75,6 +75,27 @@ type Catalog struct {
 	LanguageNameRU             string
 	LanguageNameUK             string
 	LanguageNameMD             string
+
+	NewAutomationAskName          string
+	InvalidAutomationName         string
+	NoAutomations                 string
+	AskAutomation                 string
+	AutomationNotApplied          string
+	NeedAutomationStep            string
+	AutomationAdd                 string
+	AutomationSpend               string
+	AutomationFinish              string
+	AutomationDeleteCancelled     string
+	AutomationMissingBank         string
+	AutomationNameTakenFmt        string
+	UnknownAutomationFmt          string
+	AskDeleteAutomationConfirmFmt string
+	AutomationDeletedFmt          string
+	AutomationCreatedFmt          string
+	AutomationResetFmt            string
+	AutomationAddLineFmt          string
+	AutomationSpendLineFmt        string
+	AutomationFillLineFmt         string
 }
 
 type LanguageOption struct {
@@ -243,6 +264,42 @@ func (c Catalog) LanguageSetTo(locale string) string {
 	return fmt.Sprintf(c.LanguageSetFmt, c.languageName(locale))
 }
 
+func (c Catalog) AutomationNameTaken(name string) string {
+	return fmt.Sprintf(c.AutomationNameTakenFmt, name)
+}
+
+func (c Catalog) UnknownAutomation(name string) string {
+	return fmt.Sprintf(c.UnknownAutomationFmt, name)
+}
+
+func (c Catalog) AskDeleteAutomationConfirm(name string) string {
+	return fmt.Sprintf(c.AskDeleteAutomationConfirmFmt, name)
+}
+
+func (c Catalog) AutomationDeleted(name string) string {
+	return fmt.Sprintf(c.AutomationDeletedFmt, name)
+}
+
+func (c Catalog) AutomationCreated(name string) string {
+	return fmt.Sprintf(c.AutomationCreatedFmt, name)
+}
+
+func (c Catalog) AutomationReset(name string) string {
+	return fmt.Sprintf(c.AutomationResetFmt, name)
+}
+
+func (c Catalog) AutomationAddLine(bank, amount string) string {
+	return fmt.Sprintf(c.AutomationAddLineFmt, bank, amount)
+}
+
+func (c Catalog) AutomationSpendLine(bank, amount string) string {
+	return fmt.Sprintf(c.AutomationSpendLineFmt, bank, amount)
+}
+
+func (c Catalog) AutomationFillLine(bank, amount string) string {
+	return fmt.Sprintf(c.AutomationFillLineFmt, bank, amount)
+}
+
 func (c Catalog) languageName(locale string) string {
 	switch locale {
 	case domain.LocaleRU:
@@ -272,35 +329,46 @@ func For(locale string) Catalog {
 
 // English catalog aliases. Handlers use For(locale); tests keep these names.
 var (
-	Start                   = en.Start
-	Help                    = en.Help
-	NewBankAskName          = en.NewBankAskName
-	NewBankAskInclude       = en.NewBankAskInclude
-	Yes                     = en.Yes
-	No                      = en.No
-	InvalidBankName         = en.InvalidBankName
-	SomethingWentWrong      = en.SomethingWentWrong
-	NoBanks                 = en.NoBanks
-	AskBank                 = en.AskBank
-	InvalidAmount           = en.InvalidAmount
-	DeleteCancelled         = en.DeleteCancelled
-	Canceled                = en.Canceled
-	NothingToCancel         = en.NothingToCancel
-	FlowExpired             = en.FlowExpired
-	FeedbackAsk             = en.FeedbackAsk
-	FeedbackThanks          = en.FeedbackThanks
-	FeedbackUnavailable     = en.FeedbackUnavailable
-	NeedTwoBanks            = en.NeedTwoBanks
-	AskTransferFrom         = en.AskTransferFrom
-	SameBank                = en.SameBank
-	NeedCurrencyOrBank      = en.NeedCurrencyOrBank
-	ChooseDifferentCurrency = en.ChooseDifferentCurrency
-	TransferFXNotDone       = en.TransferFXNotDone
-	RateUnavailable         = en.RateUnavailable
-	AmountTooSmall          = en.AmountTooSmall
-	BanksChanged            = en.BanksChanged
-	AskCurrency             = en.AskCurrency
-	InvalidCurrency         = en.InvalidCurrency
+	Start                     = en.Start
+	Help                      = en.Help
+	NewBankAskName            = en.NewBankAskName
+	NewBankAskInclude         = en.NewBankAskInclude
+	Yes                       = en.Yes
+	No                        = en.No
+	InvalidBankName           = en.InvalidBankName
+	SomethingWentWrong        = en.SomethingWentWrong
+	NoBanks                   = en.NoBanks
+	AskBank                   = en.AskBank
+	InvalidAmount             = en.InvalidAmount
+	DeleteCancelled           = en.DeleteCancelled
+	Canceled                  = en.Canceled
+	NothingToCancel           = en.NothingToCancel
+	FlowExpired               = en.FlowExpired
+	FeedbackAsk               = en.FeedbackAsk
+	FeedbackThanks            = en.FeedbackThanks
+	FeedbackUnavailable       = en.FeedbackUnavailable
+	NeedTwoBanks              = en.NeedTwoBanks
+	AskTransferFrom           = en.AskTransferFrom
+	SameBank                  = en.SameBank
+	NeedCurrencyOrBank        = en.NeedCurrencyOrBank
+	ChooseDifferentCurrency   = en.ChooseDifferentCurrency
+	TransferFXNotDone         = en.TransferFXNotDone
+	RateUnavailable           = en.RateUnavailable
+	AmountTooSmall            = en.AmountTooSmall
+	BanksChanged              = en.BanksChanged
+	AskCurrency               = en.AskCurrency
+	InvalidCurrency           = en.InvalidCurrency
+	NewAutomationAskName      = en.NewAutomationAskName
+	InvalidAutomationName     = en.InvalidAutomationName
+	NoAutomations             = en.NoAutomations
+	AskAutomation             = en.AskAutomation
+	AutomationNotApplied      = en.AutomationNotApplied
+	NeedAutomationStep        = en.NeedAutomationStep
+	AutomationAdd             = en.AutomationAdd
+	AutomationSpend           = en.AutomationSpend
+	AutomationFinish          = en.AutomationFinish
+	AutomationDeleteCancelled = en.AutomationDeleteCancelled
+	AutomationMissingBank     = en.AutomationMissingBank
 )
 
 func BankCreated(name, unit string, included bool) string {
@@ -429,4 +497,40 @@ func Converted(bankName, sourceAmount, destAmount, sourceBalance, destBalance st
 
 func LanguageSetTo(locale string) string {
 	return en.LanguageSetTo(locale)
+}
+
+func AutomationNameTaken(name string) string {
+	return en.AutomationNameTaken(name)
+}
+
+func UnknownAutomation(name string) string {
+	return en.UnknownAutomation(name)
+}
+
+func AskDeleteAutomationConfirm(name string) string {
+	return en.AskDeleteAutomationConfirm(name)
+}
+
+func AutomationDeleted(name string) string {
+	return en.AutomationDeleted(name)
+}
+
+func AutomationCreated(name string) string {
+	return en.AutomationCreated(name)
+}
+
+func AutomationReset(name string) string {
+	return en.AutomationReset(name)
+}
+
+func AutomationAddLine(bank, amount string) string {
+	return en.AutomationAddLine(bank, amount)
+}
+
+func AutomationSpendLine(bank, amount string) string {
+	return en.AutomationSpendLine(bank, amount)
+}
+
+func AutomationFillLine(bank, amount string) string {
+	return en.AutomationFillLine(bank, amount)
 }

@@ -33,6 +33,10 @@ func TestMenuCommandsListsMVPCommands(t *testing.T) {
 		{domain.CommandBanks, text.CmdDescBanks},
 		{domain.CommandTotal, text.CmdDescTotal},
 		{domain.CommandAll, text.CmdDescAll},
+		{domain.CommandNewAutomation, text.CmdDescNewAutomation},
+		{domain.CommandResetAutomation, text.CmdDescResetAutomation},
+		{domain.CommandDeleteAutomation, text.CmdDescDeleteAutomation},
+		{domain.CommandAutomations, text.CmdDescAutomations},
 		{commandCancel, text.CmdDescCancel},
 		{commandFeedback, text.CmdDescFeedback},
 	}

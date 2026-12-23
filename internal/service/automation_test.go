@@ -228,11 +228,16 @@ func TestGetAndListAutomations(t *testing.T) {
 	svc, autos, _, _, _ := newAutomationSvc(t)
 	want := domain.Automation{ID: 3, UserID: userA, Name: "Salary"}
 	autos.EXPECT().Get(ctx, userA, int64(3)).Return(want, nil)
+	autos.EXPECT().GetByName(ctx, userA, "Salary").Return(want, nil)
 	autos.EXPECT().List(ctx, userA).Return([]domain.Automation{want}, nil)
 
 	got, err := svc.GetAutomation(ctx, userA, 3)
 	require.NoError(t, err)
 	require.Equal(t, want, got)
+
+	byName, err := svc.GetAutomationByName(ctx, userA, "Salary")
+	require.NoError(t, err)
+	require.Equal(t, want, byName)
 
 	list, err := svc.ListAutomations(ctx, userA)
 	require.NoError(t, err)

@@ -17,10 +17,19 @@ func NewMockOperationRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockOperationRepository {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockOperationRepository{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -63,7 +72,7 @@ type MockOperationRepository_Append_Call struct {
 // Append is a helper method to define mock.On call
 //   - ctx context.Context
 //   - op domain.Operation
-func (_e *MockOperationRepository_Expecter) Append(ctx interface{}, op interface{}) *MockOperationRepository_Append_Call {
+func (_e *MockOperationRepository_Expecter) Append(ctx any, op any) *MockOperationRepository_Append_Call {
 	return &MockOperationRepository_Append_Call{Call: _e.mock.On("Append", ctx, op)}
 }
 

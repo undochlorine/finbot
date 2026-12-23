@@ -126,6 +126,18 @@ func (s *Service) GetAutomation(
 	return automation, nil
 }
 
+func (s *Service) GetAutomationByName(
+	ctx context.Context,
+	userID domain.UserID,
+	name string,
+) (domain.Automation, error) {
+	automation, err := s.automations.GetByName(ctx, userID, name)
+	if err != nil {
+		return domain.Automation{}, fmt.Errorf("get automation by name: %w", err)
+	}
+	return automation, nil
+}
+
 func (s *Service) ListAutomations(ctx context.Context, userID domain.UserID) ([]domain.Automation, error) {
 	automations, err := s.automations.List(ctx, userID)
 	if err != nil {

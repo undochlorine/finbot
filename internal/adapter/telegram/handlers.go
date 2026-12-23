@@ -29,6 +29,10 @@ func (h *Bot) registerHandlers() {
 		{domain.CommandToggle, h.handleToggle},
 		{domain.CommandRename, h.handleRename},
 		{domain.CommandTransfer, h.handleTransfer},
+		{domain.CommandNewAutomation, h.handleNewAutomation},
+		{domain.CommandResetAutomation, h.handleResetAutomation},
+		{domain.CommandDeleteAutomation, h.handleDeleteAutomation},
+		{domain.CommandAutomations, h.handleAutomations},
 		{domain.CommandBanks, h.handleBanks},
 		{domain.CommandTotal, h.handleTotal},
 		{domain.CommandAll, h.handleAll},
@@ -51,6 +55,8 @@ func (h *Bot) registerHandlers() {
 		{callbackRenamePrefix, h.handleRenameCallback},
 		{callbackCCYPrefix, h.handleCCYCallback},
 		{callbackTransferPrefix, h.handleTransferCallback},
+		{callbackResetAutomationPrefix, h.handleResetAutomationCallback},
+		{callbackAutomationPrefix, h.handleAutomationCallback},
 		{callbackLanguagePrefix, h.handleLanguageCallback},
 	} {
 		h.inner.RegisterHandler(bot.HandlerTypeCallbackQueryData, item.prefix, bot.MatchTypePrefix, item.fn)
@@ -170,6 +176,12 @@ func (h *Bot) handlePendingInput(ctx context.Context, b *bot.Bot, update *models
 	case domain.CommandTransfer:
 		st.note(msgID)
 		h.continueTransfer(ctx, b, chatID, userID, st, update.Message.Text)
+	case domain.CommandNewAutomation, domain.CommandResetAutomation:
+		st.note(msgID)
+		h.continueAutomationDraft(ctx, b, chatID, userID, st, update.Message.Text)
+	case domain.CommandDeleteAutomation:
+		st.note(msgID)
+		h.continueDeleteAutomation(ctx, b, chatID, userID, st, update.Message.Text)
 	case commandFeedback:
 		h.progressFeedback(ctx, b, chatID, userID, st, from.Username, update.Message.Text)
 	}

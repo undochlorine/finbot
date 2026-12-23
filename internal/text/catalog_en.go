@@ -2,23 +2,27 @@ package text
 
 // Command menu descriptions stay English. Telegram setMyCommands is a single bot-wide list.
 const (
-	CmdDescStart    = "welcome"
-	CmdDescHelp     = "this list"
-	CmdDescLanguage = "change language"
-	CmdDescNewBank  = "create a bank"
-	CmdDescAdd      = "add money to a bank"
-	CmdDescSpend    = "subtract money from a bank"
-	CmdDescSet      = "set a bank's balance"
-	CmdDescDelete   = "delete a bank"
-	CmdDescBank     = "show one bank"
-	CmdDescToggle   = "include or exclude a bank from the total"
-	CmdDescRename   = "rename a bank"
-	CmdDescTransfer = "move money between banks"
-	CmdDescBanks    = "list all banks"
-	CmdDescTotal    = "sum of banks included in the total"
-	CmdDescAll      = "list banks and the total"
-	CmdDescCancel   = "cancel the current step"
-	CmdDescFeedback = "send feedback to the admin"
+	CmdDescStart            = "welcome"
+	CmdDescHelp             = "this list"
+	CmdDescLanguage         = "change language"
+	CmdDescNewBank          = "create a bank"
+	CmdDescAdd              = "add money to a bank"
+	CmdDescSpend            = "subtract money from a bank"
+	CmdDescSet              = "set a bank's balance"
+	CmdDescDelete           = "delete a bank"
+	CmdDescBank             = "show one bank"
+	CmdDescToggle           = "include or exclude a bank from the total"
+	CmdDescRename           = "rename a bank"
+	CmdDescTransfer         = "move money between banks"
+	CmdDescBanks            = "list all banks"
+	CmdDescTotal            = "sum of banks included in the total"
+	CmdDescAll              = "list banks and the total"
+	CmdDescNewAutomation    = "create an automation"
+	CmdDescResetAutomation  = "replace an automation's operations"
+	CmdDescDeleteAutomation = "delete an automation"
+	CmdDescAutomations      = "list automations"
+	CmdDescCancel           = "cancel the current step"
+	CmdDescFeedback         = "send feedback to the admin"
 )
 
 var en = Catalog{
@@ -45,6 +49,10 @@ Send /help to see all commands. You can type a bank name after a command
 /banks - list all banks
 /total - sum of banks included in the total
 /all - list banks and the total
+/newautomation - create an automation
+/resetautomation - replace an automation's operations
+/deleteautomation - delete an automation
+/automations - list automations
 /cancel - cancel the current step
 /feedback - send feedback to the admin
 
@@ -128,4 +136,25 @@ For a different one, send its code, for example UAH.`,
 	LanguageNameRU:    "Russian",
 	LanguageNameUK:    "Ukrainian",
 	LanguageNameMD:    "Moldavian",
+
+	NewAutomationAskName:          "What should this automation be called?",
+	InvalidAutomationName:         "Automation name can't be empty. Send /newautomation to try again.",
+	NoAutomations:                 "You have no automations yet. Create one with /newautomation.",
+	AskAutomation:                 "Which automation?",
+	AutomationNotApplied:          "The operations you list next are not applied to banks yet.",
+	NeedAutomationStep:            "Add at least one operation, then tap Finish.",
+	AutomationAdd:                 "Add",
+	AutomationSpend:               "Spend",
+	AutomationFinish:              "Finish",
+	AutomationDeleteCancelled:     "Okay, I didn't delete anything.",
+	AutomationMissingBank:         "missing bank",
+	AutomationNameTakenFmt:        `You already have an automation named "%s". Choose a different name.`,
+	UnknownAutomationFmt:          `I don't know an automation named "%s". Send /automations to see your list.`,
+	AskDeleteAutomationConfirmFmt: `Delete automation "%s"? Banks will stay.`,
+	AutomationDeletedFmt:          `🗑️ Deleted automation "%s".`,
+	AutomationCreatedFmt:          `✅ Saved automation "%s". Banks were not changed.`,
+	AutomationResetFmt:            `✅ Replaced the operations for "%s". Banks were not changed.`,
+	AutomationAddLineFmt:          `%s += %s`,
+	AutomationSpendLineFmt:        `%s -= %s`,
+	AutomationFillLineFmt:         `%s fill to %s`,
 }

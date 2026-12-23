@@ -69,6 +69,22 @@ type Service interface {
 		sourceCurrency, destCurrency string,
 		amount, confirmedDest domain.Money,
 	) (domain.Bank, domain.Bank, error)
+	CreateAutomation(
+		ctx context.Context,
+		userID domain.UserID,
+		name string,
+		steps []domain.AutomationStep,
+	) (domain.Automation, error)
+	ResetAutomation(
+		ctx context.Context,
+		userID domain.UserID,
+		automationID int64,
+		steps []domain.AutomationStep,
+	) (domain.Automation, error)
+	DeleteAutomation(ctx context.Context, userID domain.UserID, automationID int64) error
+	GetAutomation(ctx context.Context, userID domain.UserID, automationID int64) (domain.Automation, error)
+	GetAutomationByName(ctx context.Context, userID domain.UserID, name string) (domain.Automation, error)
+	ListAutomations(ctx context.Context, userID domain.UserID) ([]domain.Automation, error)
 }
 
 var _ HTTPClient = (*http.Client)(nil)

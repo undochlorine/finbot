@@ -18,10 +18,19 @@ func NewMockBankRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockBankRepository {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockBankRepository{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -74,7 +83,7 @@ type MockBankRepository_Create_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bank domain.Bank
-func (_e *MockBankRepository_Expecter) Create(ctx interface{}, userID interface{}, bank interface{}) *MockBankRepository_Create_Call {
+func (_e *MockBankRepository_Expecter) Create(ctx any, userID any, bank any) *MockBankRepository_Create_Call {
 	return &MockBankRepository_Create_Call{Call: _e.mock.On("Create", ctx, userID, bank)}
 }
 
@@ -137,7 +146,7 @@ type MockBankRepository_Delete_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
-func (_e *MockBankRepository_Expecter) Delete(ctx interface{}, userID interface{}, bankID interface{}) *MockBankRepository_Delete_Call {
+func (_e *MockBankRepository_Expecter) Delete(ctx any, userID any, bankID any) *MockBankRepository_Delete_Call {
 	return &MockBankRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, userID, bankID)}
 }
 
@@ -209,7 +218,7 @@ type MockBankRepository_GetByID_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bankID int64
-func (_e *MockBankRepository_Expecter) GetByID(ctx interface{}, userID interface{}, bankID interface{}) *MockBankRepository_GetByID_Call {
+func (_e *MockBankRepository_Expecter) GetByID(ctx any, userID any, bankID any) *MockBankRepository_GetByID_Call {
 	return &MockBankRepository_GetByID_Call{Call: _e.mock.On("GetByID", ctx, userID, bankID)}
 }
 
@@ -281,7 +290,7 @@ type MockBankRepository_GetByName_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - name string
-func (_e *MockBankRepository_Expecter) GetByName(ctx interface{}, userID interface{}, name interface{}) *MockBankRepository_GetByName_Call {
+func (_e *MockBankRepository_Expecter) GetByName(ctx any, userID any, name any) *MockBankRepository_GetByName_Call {
 	return &MockBankRepository_GetByName_Call{Call: _e.mock.On("GetByName", ctx, userID, name)}
 }
 
@@ -354,7 +363,7 @@ type MockBankRepository_List_Call struct {
 // List is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID domain.UserID
-func (_e *MockBankRepository_Expecter) List(ctx interface{}, userID interface{}) *MockBankRepository_List_Call {
+func (_e *MockBankRepository_Expecter) List(ctx any, userID any) *MockBankRepository_List_Call {
 	return &MockBankRepository_List_Call{Call: _e.mock.On("List", ctx, userID)}
 }
 
@@ -422,7 +431,7 @@ type MockBankRepository_TotalIncluded_Call struct {
 // TotalIncluded is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID domain.UserID
-func (_e *MockBankRepository_Expecter) TotalIncluded(ctx interface{}, userID interface{}) *MockBankRepository_TotalIncluded_Call {
+func (_e *MockBankRepository_Expecter) TotalIncluded(ctx any, userID any) *MockBankRepository_TotalIncluded_Call {
 	return &MockBankRepository_TotalIncluded_Call{Call: _e.mock.On("TotalIncluded", ctx, userID)}
 }
 
@@ -489,7 +498,7 @@ type MockBankRepository_Update_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - bank domain.Bank
-func (_e *MockBankRepository_Expecter) Update(ctx interface{}, userID interface{}, bank interface{}) *MockBankRepository_Update_Call {
+func (_e *MockBankRepository_Expecter) Update(ctx any, userID any, bank any) *MockBankRepository_Update_Call {
 	return &MockBankRepository_Update_Call{Call: _e.mock.On("Update", ctx, userID, bank)}
 }
 
@@ -564,7 +573,7 @@ type MockBankRepository_UpsertBalance_Call struct {
 //   - currency string
 //   - amount domain.Money
 //   - at time.Time
-func (_e *MockBankRepository_Expecter) UpsertBalance(ctx interface{}, userID interface{}, bankID interface{}, currency interface{}, amount interface{}, at interface{}) *MockBankRepository_UpsertBalance_Call {
+func (_e *MockBankRepository_Expecter) UpsertBalance(ctx any, userID any, bankID any, currency any, amount any, at any) *MockBankRepository_UpsertBalance_Call {
 	return &MockBankRepository_UpsertBalance_Call{Call: _e.mock.On("UpsertBalance", ctx, userID, bankID, currency, amount, at)}
 }
 
