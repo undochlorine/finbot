@@ -38,11 +38,13 @@ type Catalog struct {
 	UnknownBankFmt             string
 	AskAddCurrencyFmt          string
 	AskSpendCurrencyFmt        string
+	AskFillCurrencyFmt         string
 	AskSetCurrencyFmt          string
 	AskTransferCurrencyFmt     string
 	CurrencyNotInBankFmt       string
 	AskAddAmountFmt            string
 	AskSpendAmountFmt          string
+	AskFillAmountFmt           string
 	AskSetAmountFmt            string
 	AddedFmt                   string
 	SpentFmt                   string
@@ -84,6 +86,7 @@ type Catalog struct {
 	NeedAutomationStep            string
 	AutomationAdd                 string
 	AutomationSpend               string
+	AutomationFill                string
 	AutomationFinish              string
 	AutomationDeleteCancelled     string
 	AutomationMissingBank         string
@@ -98,6 +101,7 @@ type Catalog struct {
 	AutomationFillLineFmt         string
 	AutomationConfirmAddLineFmt   string
 	AutomationConfirmSpendLineFmt string
+	AutomationConfirmFillLineFmt  string
 	AutomationResultLineFmt       string
 	AutomationSee                 string
 	AutomationRun                 string
@@ -105,7 +109,6 @@ type Catalog struct {
 	AutomationRanFmt              string
 	AutomationRunCancelled        string
 	AutomationOutOfDate           string
-	AutomationFillUnavailable     string
 }
 
 type LanguageOption struct {
@@ -151,6 +154,10 @@ func (c Catalog) AskSpendCurrency(name string) string {
 	return fmt.Sprintf(c.AskSpendCurrencyFmt, name)
 }
 
+func (c Catalog) AskFillCurrency(name string) string {
+	return fmt.Sprintf(c.AskFillCurrencyFmt, name)
+}
+
 func (c Catalog) AskSetCurrency(name string) string {
 	return fmt.Sprintf(c.AskSetCurrencyFmt, name)
 }
@@ -169,6 +176,10 @@ func (c Catalog) AskAddAmount(name, unit string) string {
 
 func (c Catalog) AskSpendAmount(name, unit string) string {
 	return fmt.Sprintf(c.AskSpendAmountFmt, name, unit)
+}
+
+func (c Catalog) AskFillAmount(name, unit string) string {
+	return fmt.Sprintf(c.AskFillAmountFmt, name, unit)
 }
 
 func (c Catalog) AskSetAmount(name, unit string) string {
@@ -318,6 +329,10 @@ func (c Catalog) AutomationConfirmSpendLine(bank, balance, amount string) string
 	return fmt.Sprintf(c.AutomationConfirmSpendLineFmt, bank, balance, amount)
 }
 
+func (c Catalog) AutomationConfirmFillLine(bank, balance, cap, added string) string {
+	return fmt.Sprintf(c.AutomationConfirmFillLineFmt, bank, balance, cap, added)
+}
+
 func (c Catalog) AutomationResultLine(bank, before, after string) string {
 	return fmt.Sprintf(c.AutomationResultLineFmt, bank, before, after)
 }
@@ -396,6 +411,7 @@ var (
 	NeedAutomationStep        = en.NeedAutomationStep
 	AutomationAdd             = en.AutomationAdd
 	AutomationSpend           = en.AutomationSpend
+	AutomationFill            = en.AutomationFill
 	AutomationFinish          = en.AutomationFinish
 	AutomationDeleteCancelled = en.AutomationDeleteCancelled
 	AutomationMissingBank     = en.AutomationMissingBank
@@ -403,7 +419,6 @@ var (
 	AutomationRun             = en.AutomationRun
 	AutomationRunCancelled    = en.AutomationRunCancelled
 	AutomationOutOfDate       = en.AutomationOutOfDate
-	AutomationFillUnavailable = en.AutomationFillUnavailable
 )
 
 func BankCreated(name, unit string, included bool) string {
@@ -576,6 +591,10 @@ func AutomationConfirmAddLine(bank, balance, amount string) string {
 
 func AutomationConfirmSpendLine(bank, balance, amount string) string {
 	return en.AutomationConfirmSpendLine(bank, balance, amount)
+}
+
+func AutomationConfirmFillLine(bank, balance, cap, added string) string {
+	return en.AutomationConfirmFillLine(bank, balance, cap, added)
 }
 
 func AutomationResultLine(bank, before, after string) string {

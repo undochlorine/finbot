@@ -151,27 +151,18 @@ type fxQuote struct {
 }
 
 func (s *Service) quote(ctx context.Context, source, dest string, amount domain.Money) (fxQuote, error) {
-	if s.rates == nil {
-		return fxQuote{}, fmt.Errorf("quote: %w", ErrRateUnavailable)
-	}
-	got, err := s.rates.Quote(ctx, source, dest)
+	rate, err := s.quoteRate(ctx, source, dest)
 	if err != nil {
-		if errors.Is(err, ErrRateUnavailable) {
-			return fxQuote{}, fmt.Errorf("quote: %w", err)
-		}
-		return fxQuote{}, fmt.Errorf("quote: %w", errors.Join(ErrRateUnavailable, err))
+		return fxQuote{}, err
 	}
-	if got.DestPerSource == nil || got.DestPerSource.Sign() <= 0 {
-		return fxQuote{}, fmt.Errorf("quote: %w", ErrRateUnavailable)
-	}
-	cents, err := domain.ConvertCents(int64(amount), got.DestPerSource)
+	cents, err := domain.ConvertCents(int64(amount), rate)
 	if err != nil {
 		return fxQuote{}, fmt.Errorf("convert: %w", err)
 	}
 	return fxQuote{
 		cents: domain.Money(cents),
-		label: domain.FormatRate(got.DestPerSource),
-		ratio: domain.RateDecimal(got.DestPerSource),
+		label: domain.FormatRate(rate),
+		ratio: domain.RateDecimal(rate),
 	}, nil
 }
 

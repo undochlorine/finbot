@@ -463,6 +463,8 @@ func askCurrencyText(ctx context.Context, flow, name string) string {
 		return c.AskAddCurrency(name)
 	case domain.CommandSpend:
 		return c.AskSpendCurrency(name)
+	case domain.AutomationKindFill:
+		return c.AskFillCurrency(name)
 	case domain.CommandTransfer:
 		return c.AskTransferCurrency(name)
 	default:
@@ -478,6 +480,8 @@ func askAmountText(ctx context.Context, flow, name, code string) string {
 		return c.AskAddAmount(name, unit)
 	case domain.CommandSpend:
 		return c.AskSpendAmount(name, unit)
+	case domain.AutomationKindFill:
+		return c.AskFillAmount(name, unit)
 	default:
 		return c.AskSetAmount(name, unit)
 	}

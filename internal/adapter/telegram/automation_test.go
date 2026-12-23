@@ -8,6 +8,7 @@ import (
 
 	"finbot/internal/adapter/telegram/mocks"
 	"finbot/internal/domain"
+	"finbot/internal/service"
 	"finbot/internal/text"
 )
 
@@ -48,6 +49,8 @@ func TestNewAutomationShortcutSaysOperationsAreNotApplied(t *testing.T) {
 	require.Contains(t, sent, text.AutomationNotApplied)
 	require.Contains(t, sent, callbackAutomationAdd)
 	require.Contains(t, sent, callbackAutomationSpend)
+	require.Contains(t, sent, callbackAutomationFill)
+	require.Contains(t, sent, text.AutomationFill)
 	require.Contains(t, sent, callbackAutomationFinish)
 }
 
@@ -231,6 +234,27 @@ func TestAutomationTapShowsSeeAndRun(t *testing.T) {
 	require.NotContains(t, sent, text.AutomationAddLine("Holiday", "$250.00"))
 }
 
+func TestSeeOperationsFormatsFillToCap(t *testing.T) {
+	ctx := context.Background()
+	userID := domain.UserID(telegramUserID)
+	var sent string
+
+	b := newTestBot(t, ctx, func(svc *mocks.MockService, _ *mocks.MockCache, client *mocks.MockHTTPClient) {
+		svc.EXPECT().GetAutomation(anyCtx, userID, testAutomationID).Return(domain.Automation{
+			ID: testAutomationID, Name: "Salary",
+			Steps: []domain.AutomationStep{
+				{Kind: domain.AutomationKindFill, BankID: 7, Currency: domain.CurrencyUSD, AmountCents: 50000},
+			},
+		}, nil)
+		svc.EXPECT().Get(anyCtx, userID, int64(7)).Return(domain.Bank{ID: 7, Name: "Unplanned"}, nil)
+		expectAnswerCallbackQuery(t, client)
+		expectSendMessage(t, client, &sent)
+	})
+	b.ProcessUpdate(ctx, callbackUpdate("v1:automation:see:3"))
+	require.Contains(t, sent, "Salary")
+	require.Contains(t, sent, text.AutomationFillLine("Unplanned", "$500.00"))
+}
+
 func TestSeeOperationsFormatsAddAndSpend(t *testing.T) {
 	ctx := context.Background()
 	userID := domain.UserID(telegramUserID)
@@ -307,6 +331,62 @@ func TestRunAutomationShowsRecipeAndConfirm(t *testing.T) {
 	require.Contains(t, sent, "v1:automation:run:no")
 	require.Contains(t, sent, text.Yes)
 	require.Contains(t, sent, text.No)
+}
+
+func TestRunAutomationConfirmShowsFillRecipe(t *testing.T) {
+	ctx := context.Background()
+	userID := domain.UserID(telegramUserID)
+	key := fsmKey(userID)
+	var sent string
+
+	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
+		svc.EXPECT().GetAutomation(anyCtx, userID, testAutomationID).Return(domain.Automation{
+			ID: testAutomationID, Name: "Salary",
+			Steps: []domain.AutomationStep{
+				{Kind: domain.AutomationKindFill, BankID: 7, Currency: domain.CurrencyUSD, AmountCents: 50000},
+			},
+		}, nil)
+		svc.EXPECT().Get(anyCtx, userID, int64(7)).Return(domain.Bank{
+			ID: 7, Name: "Unplanned",
+			Balances: []domain.Balance{
+				{Currency: domain.CurrencyUSDT, Amount: 0},
+				{Currency: domain.CurrencyEUR, Amount: 46300},
+			},
+		}, nil)
+		svc.EXPECT().PreviewFill(anyCtx, userID, int64(7), domain.CurrencyUSD, domain.Money(50000)).
+			Return(domain.Money(0), domain.Money(3700), nil)
+		expectFSMSet(t, cache, ctx, key, fsmState{
+			Flow: domain.CommandAutomations, Step: stepConfirm, Name: "Salary",
+			AutomationID: testAutomationID,
+		})
+		expectAnswerCallbackQuery(t, client)
+		expectSendMessage(t, client, &sent)
+	})
+	b.ProcessUpdate(ctx, callbackUpdate("v1:automation:run:3"))
+	require.Contains(t, sent, text.AskRunAutomationConfirm("Salary")+"\n"+
+		text.AutomationConfirmFillLine("Unplanned", "$0.00", "$500.00", "$37.00"))
+	require.NotContains(t, sent, "463.00 EUR")
+}
+
+func TestRunAutomationRateUnavailableWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	userID := domain.UserID(telegramUserID)
+	key := fsmKey(userID)
+	var sent string
+
+	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
+		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, fsmState{
+			Flow: domain.CommandAutomations, Step: stepConfirm, Name: "Salary",
+			AutomationID: testAutomationID, PromptID: testPromptID,
+		}), true, nil)
+		svc.EXPECT().Run(anyCtx, userID, testAutomationID).
+			Return(domain.Automation{}, nil, service.ErrRateUnavailable)
+		cache.EXPECT().Delete(anyCtx, key).Return(nil)
+		expectAnswerCallbackQuery(t, client)
+		expectEditMessage(t, client, &sent)
+	})
+	b.ProcessUpdate(ctx, callbackUpdate("v1:automation:run:ok"))
+	require.Contains(t, sent, text.RateUnavailable)
 }
 
 func TestRunAutomationConfirmShowsSpendBalance(t *testing.T) {
@@ -386,6 +466,37 @@ func TestRunAutomationYesAppliesOnce(t *testing.T) {
 	require.Contains(t, sent, text.AutomationRan("Salary"))
 	require.Contains(t, sent, text.AutomationResultLine("Holiday", "$100.00", "$350.00"))
 	require.NotContains(t, sent, text.AutomationAddLine("Holiday", "$250.00"))
+}
+
+func TestRunAutomationYesShowsFillBeforeAndAfter(t *testing.T) {
+	ctx := context.Background()
+	userID := domain.UserID(telegramUserID)
+	key := fsmKey(userID)
+	automation := domain.Automation{
+		ID: testAutomationID, Name: "Salary",
+		Steps: []domain.AutomationStep{
+			{Kind: domain.AutomationKindFill, BankID: 7, Currency: domain.CurrencyUSD, AmountCents: 50000},
+		},
+	}
+	results := []domain.AutomationResult{{
+		Kind: domain.AutomationKindFill, BankName: "Unplanned", Currency: domain.CurrencyUSD,
+		Amount: 3700, Before: 0, After: 3700,
+	}}
+	var sent string
+
+	b := newTestBot(t, ctx, func(svc *mocks.MockService, cache *mocks.MockCache, client *mocks.MockHTTPClient) {
+		cache.EXPECT().Get(anyCtx, key).Return(mustFSM(t, fsmState{
+			Flow: domain.CommandAutomations, Step: stepConfirm, Name: "Salary",
+			AutomationID: testAutomationID, PromptID: testPromptID,
+		}), true, nil)
+		svc.EXPECT().Run(anyCtx, userID, testAutomationID).Return(automation, results, nil)
+		cache.EXPECT().Delete(anyCtx, key).Return(nil)
+		expectAnswerCallbackQuery(t, client)
+		expectEditMessage(t, client, &sent)
+	})
+	b.ProcessUpdate(ctx, callbackUpdate("v1:automation:run:ok"))
+	require.Contains(t, sent, text.AutomationRan("Salary"))
+	require.Contains(t, sent, text.AutomationResultLine("Unplanned", "$0.00", "$37.00"))
 }
 
 func TestRunAutomationStaleYesDoesNotCallRunTwice(t *testing.T) {

@@ -8,8 +8,8 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 
 | Field | Value |
 | --- | --- |
-| **Current step** | `4.22.4` (todo) |
-| **Last done** | `4.22.3` Run add and spend |
+| **Current step** | `4.4` (todo) |
+| **Last done** | `4.22.4` Fill to cap |
 | **MVP target** | private-use Telegram finance bot in Go + Postgres |
 | **GitHub** | `undochlorine/finbot` exists; do not push unless asked |
 | **Go module** | `finbot` until a remote exists |
@@ -80,6 +80,6 @@ Bugfix (not a numbered step): this file + `docs/sdd/requirements.md` + the area 
 
 ## Wake-up
 
-`4.22.4` is next. `Follow AGENTS.md. Let's move to step 4.22.4`.
+`4.4` is next. `Follow AGENTS.md. Let's move to step 4.4`.
 
 Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Currencies and FX). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).

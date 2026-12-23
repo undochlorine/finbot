@@ -57,6 +57,7 @@ const (
 	callbackAutomationPrefix      = "v1:automation:"
 	callbackAutomationAdd         = callbackAutomationPrefix + domain.CommandAdd
 	callbackAutomationSpend       = callbackAutomationPrefix + domain.CommandSpend
+	callbackAutomationFill        = callbackAutomationPrefix + domain.AutomationKindFill
 	callbackAutomationFinish      = callbackAutomationPrefix + "finish"
 	callbackAutomationBankPrefix  = callbackAutomationPrefix + "bank:"
 	callbackAutomationDelPrefix   = callbackAutomationPrefix + "del:"

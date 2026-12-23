@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -183,44 +184,17 @@ func (s *Service) applyAutomationSteps(
 	var lastAt time.Time
 	results := make([]domain.AutomationResult, 0, len(steps))
 	for _, step := range steps {
-		if step.Kind == domain.AutomationKindFill {
-			return nil, domain.ErrAutomationFillUnavailable
-		}
 		code, err := domain.ParseCurrency(step.Currency)
 		if err != nil {
 			return nil, fmt.Errorf("currency: %w", err)
 		}
-		updated, typ, err := s.applyAutomationMoney(ctx, userID, step, code)
+		applied, err := s.applyAutomationStep(ctx, userID, step, code)
 		if err != nil {
 			return nil, err
 		}
-		after, _ := updated.Amount(code)
-		before := after - step.AmountCents
-		if step.Kind == domain.AutomationKindSpend {
-			before = after + step.AmountCents
-		}
-		if err := s.appendOp(ctx, domain.Operation{
-			UserID:       userID,
-			BankID:       ptr(updated.ID),
-			Type:         typ,
-			Amount:       step.AmountCents,
-			BalanceAfter: ptr(after),
-			Currency:     code,
-			Meta:         updated.Name,
-			CreatedAt:    updated.UpdatedAt,
-		}); err != nil {
-			return nil, err
-		}
-		results = append(results, domain.AutomationResult{
-			Kind:     step.Kind,
-			BankName: updated.Name,
-			Currency: code,
-			Amount:   step.AmountCents,
-			Before:   before,
-			After:    after,
-		})
+		results = append(results, applied.result)
 		lastCode = code
-		lastAt = updated.UpdatedAt
+		lastAt = applied.at
 	}
 	if lastCode == "" {
 		return nil, domain.ErrEmptyAutomationSteps
@@ -229,6 +203,197 @@ func (s *Service) applyAutomationSteps(
 		return nil, fmt.Errorf("set last currency: %w", err)
 	}
 	return results, nil
+}
+
+type appliedAutomationStep struct {
+	result domain.AutomationResult
+	at     time.Time
+}
+
+func (s *Service) applyAutomationStep(
+	ctx context.Context,
+	userID domain.UserID,
+	step domain.AutomationStep,
+	code string,
+) (appliedAutomationStep, error) {
+	if step.Kind == domain.AutomationKindFill {
+		return s.applyAutomationFill(ctx, userID, step, code)
+	}
+	updated, typ, err := s.applyAutomationMoney(ctx, userID, step, code)
+	if err != nil {
+		return appliedAutomationStep{}, err
+	}
+	after, _ := updated.Amount(code)
+	before := after - step.AmountCents
+	if step.Kind == domain.AutomationKindSpend {
+		before = after + step.AmountCents
+	}
+	if err := s.appendOp(ctx, domain.Operation{
+		UserID:       userID,
+		BankID:       ptr(updated.ID),
+		Type:         typ,
+		Amount:       step.AmountCents,
+		BalanceAfter: ptr(after),
+		Currency:     code,
+		Meta:         updated.Name,
+		CreatedAt:    updated.UpdatedAt,
+	}); err != nil {
+		return appliedAutomationStep{}, err
+	}
+	return appliedAutomationStep{
+		result: domain.AutomationResult{
+			Kind:     step.Kind,
+			BankName: updated.Name,
+			Currency: code,
+			Amount:   step.AmountCents,
+			Before:   before,
+			After:    after,
+		},
+		at: updated.UpdatedAt,
+	}, nil
+}
+
+func (s *Service) PreviewFill(
+	ctx context.Context,
+	userID domain.UserID,
+	bankID int64,
+	currency string,
+	cap domain.Money,
+) (domain.Money, domain.Money, error) {
+	if cap < 0 {
+		return 0, 0, domain.ErrInvalidAmount
+	}
+	code, err := domain.ParseCurrency(currency)
+	if err != nil {
+		return 0, 0, fmt.Errorf("currency: %w", err)
+	}
+	bank, err := s.banks.GetByID(ctx, userID, bankID)
+	if err != nil {
+		return 0, 0, fmt.Errorf("get bank: %w", err)
+	}
+	total, err := s.fillTotal(ctx, bank, code)
+	if err != nil {
+		return 0, 0, err
+	}
+	current, _ := bank.Amount(code)
+	shortfall, err := fillShortfall(cap, total)
+	if err != nil {
+		return 0, 0, err
+	}
+	return current, shortfall, nil
+}
+
+func (s *Service) applyAutomationFill(
+	ctx context.Context,
+	userID domain.UserID,
+	step domain.AutomationStep,
+	code string,
+) (appliedAutomationStep, error) {
+	bank, err := s.banks.GetByID(ctx, userID, step.BankID)
+	if err != nil {
+		return appliedAutomationStep{}, fmt.Errorf("get bank: %w", err)
+	}
+	total, err := s.fillTotal(ctx, bank, code)
+	if err != nil {
+		return appliedAutomationStep{}, err
+	}
+	before, _ := bank.Amount(code)
+	if total >= step.AmountCents {
+		return appliedAutomationStep{
+			result: domain.AutomationResult{
+				Kind:     step.Kind,
+				BankName: bank.Name,
+				Currency: code,
+				Amount:   0,
+				Before:   before,
+				After:    before,
+			},
+			at: s.clock.Now(),
+		}, nil
+	}
+	shortfall, err := fillShortfall(step.AmountCents, total)
+	if err != nil {
+		return appliedAutomationStep{}, err
+	}
+	updated, err := s.shift(ctx, userID, step.BankID, code, shortfall, true)
+	if err != nil {
+		return appliedAutomationStep{}, err
+	}
+	after, _ := updated.Amount(code)
+	if err := s.appendOp(ctx, domain.Operation{
+		UserID:       userID,
+		BankID:       ptr(updated.ID),
+		Type:         domain.OperationAdd,
+		Amount:       shortfall,
+		BalanceAfter: ptr(after),
+		Currency:     code,
+		Meta:         updated.Name,
+		CreatedAt:    updated.UpdatedAt,
+	}); err != nil {
+		return appliedAutomationStep{}, err
+	}
+	return appliedAutomationStep{
+		result: domain.AutomationResult{
+			Kind:     step.Kind,
+			BankName: updated.Name,
+			Currency: code,
+			Amount:   shortfall,
+			Before:   before,
+			After:    after,
+		},
+		at: updated.UpdatedAt,
+	}, nil
+}
+
+func (s *Service) fillTotal(ctx context.Context, bank domain.Bank, code string) (domain.Money, error) {
+	var total domain.Money
+	for _, balance := range bank.Balances {
+		converted, err := s.fillConvert(ctx, balance.Amount, balance.Currency, code)
+		if err != nil {
+			return 0, err
+		}
+		total, err = addMoney(total, converted)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return total, nil
+}
+
+func (s *Service) fillConvert(
+	ctx context.Context,
+	cents domain.Money,
+	from, to string,
+) (domain.Money, error) {
+	if from == to {
+		return cents, nil
+	}
+	rate, err := s.quoteRate(ctx, from, to)
+	if err != nil {
+		return 0, err
+	}
+	if cents == 0 {
+		return 0, nil
+	}
+	converted, err := domain.ConvertCents(int64(cents), rate)
+	if errors.Is(err, domain.ErrConvertedAmountZero) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("convert: %w", err)
+	}
+	return domain.Money(converted), nil
+}
+
+func fillShortfall(cap, total domain.Money) (domain.Money, error) {
+	if total >= cap {
+		return 0, nil
+	}
+	c, t := int64(cap), int64(total)
+	if t < 0 && c > math.MaxInt64+t {
+		return 0, domain.ErrInvalidAmount
+	}
+	return domain.Money(c - t), nil
 }
 
 func (s *Service) applyAutomationMoney(

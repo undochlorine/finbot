@@ -49,8 +49,8 @@ Pickup: `Follow AGENTS.md. Let's move to step 4.4` — then only the files that 
 | 4.19 | `todo` | [Web admin](4.19-web-admin.md) |
 | 4.20 | `todo` | [Telegram channel](4.20-channel.md) |
 | 4.21 | `todo` | [Modular binaries](4.21-modular-binaries.md) |
-| 4.22 | `todo` | [Automations (umbrella)](4.22-automations.md) |
+| 4.22 | `done` | [Automations (umbrella)](4.22-automations.md) |
 | 4.22.1 | `done` | [Automation model](4.22.1-automation-model.md) |
 | 4.22.2 | `done` | [Manage automations](4.22.2-automation-manage.md) |
 | 4.22.3 | `done` | [Run add and spend](4.22.3-automation-run.md) |
-| 4.22.4 | `todo` | [Fill to cap](4.22.4-automation-fill.md) |
+| 4.22.4 | `done` | [Fill to cap](4.22.4-automation-fill.md) |

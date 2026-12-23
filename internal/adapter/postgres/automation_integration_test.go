@@ -6,10 +6,16 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math/big"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/mock"
+
+	"finbot/internal/adapter/clock"
 	"finbot/internal/domain"
+	"finbot/internal/service"
+	"finbot/internal/service/mocks"
 )
 
 func TestAutomationUniqueNamePerUser(t *testing.T) {
@@ -303,6 +309,145 @@ func TestRunAutomationFailedSpendLeavesMoneyUnchanged(t *testing.T) {
 	if countSQL(t, db, `SELECT COUNT(*) FROM operations`) != beforeOps {
 		t.Fatalf("operations changed")
 	}
+}
+
+func TestRunAutomationFillStoresShortfallAndAddOperation(t *testing.T) {
+	db := mustOpenReset(t)
+	ctx := context.Background()
+	svc := testService(db, domain.CurrencyUSD)
+	if _, err := svc.UpsertUser(ctx, 1, "alice"); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	bank, err := svc.CreateBank(ctx, 1, "Unplanned", true, domain.CurrencyUSD)
+	if err != nil {
+		t.Fatalf("bank: %v", err)
+	}
+	if _, err := svc.Add(ctx, 1, bank.ID, domain.CurrencyUSD, 20000); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	created, err := svc.CreateAutomation(ctx, 1, "Salary", []domain.AutomationStep{{
+		Kind: domain.AutomationKindFill, BankID: bank.ID, Currency: domain.CurrencyUSD, AmountCents: 50000,
+	}})
+	if err != nil {
+		t.Fatalf("create automation: %v", err)
+	}
+
+	beforeOps := countSQL(t, db, `SELECT COUNT(*) FROM operations`)
+	if _, _, err := svc.Run(ctx, 1, created.ID); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	got, err := svc.Get(ctx, 1, bank.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	usd, ok := got.Amount(domain.CurrencyUSD)
+	if !ok || usd != 50000 {
+		t.Fatalf("usd %+v", got.Balances)
+	}
+	if countSQL(t, db, `SELECT COUNT(*) FROM operations`) != beforeOps+1 {
+		t.Fatalf("operations after fill")
+	}
+	assertOp(t, db, "add", 30000, 50000, true, bank.ID, true, domain.CurrencyUSD, "Unplanned")
+}
+
+func TestRunAutomationFillNoopLeavesBalances(t *testing.T) {
+	db := mustOpenReset(t)
+	ctx := context.Background()
+	svc := testService(db, domain.CurrencyUSD)
+	if _, err := svc.UpsertUser(ctx, 1, "alice"); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	bank, err := svc.CreateBank(ctx, 1, "Unplanned", true, domain.CurrencyUSD)
+	if err != nil {
+		t.Fatalf("bank: %v", err)
+	}
+	if _, err := svc.Add(ctx, 1, bank.ID, domain.CurrencyUSD, 50000); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	created, err := svc.CreateAutomation(ctx, 1, "Salary", []domain.AutomationStep{{
+		Kind: domain.AutomationKindFill, BankID: bank.ID, Currency: domain.CurrencyUSD, AmountCents: 50000,
+	}})
+	if err != nil {
+		t.Fatalf("create automation: %v", err)
+	}
+
+	beforeBalances := snapshotBalances(t, db)
+	beforeOps := countSQL(t, db, `SELECT COUNT(*) FROM operations`)
+	if _, _, err := svc.Run(ctx, 1, created.ID); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if snapshotBalances(t, db) != beforeBalances {
+		t.Fatalf("balances changed")
+	}
+	if countSQL(t, db, `SELECT COUNT(*) FROM operations`) != beforeOps {
+		t.Fatalf("operations changed")
+	}
+}
+
+func TestRunAutomationFillConvertsForeignBalances(t *testing.T) {
+	db := mustOpenReset(t)
+	ctx := context.Background()
+	rates := mocks.NewMockRateProvider(t)
+	rates.EXPECT().Quote(mock.Anything, domain.CurrencyUSDT, domain.CurrencyUSD).Return(domain.RateQuote{
+		From: domain.CurrencyUSDT, To: domain.CurrencyUSD, DestPerSource: big.NewRat(1, 1),
+	}, nil)
+	rates.EXPECT().Quote(mock.Anything, domain.CurrencyEUR, domain.CurrencyUSD).Return(domain.RateQuote{
+		From: domain.CurrencyEUR, To: domain.CurrencyUSD, DestPerSource: big.NewRat(1, 1),
+	}, nil)
+	svc := testServiceRates(db, rates)
+	if _, err := svc.UpsertUser(ctx, 1, "alice"); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	bank, err := svc.CreateBank(ctx, 1, "Unplanned", true, domain.CurrencyUSDT)
+	if err != nil {
+		t.Fatalf("bank: %v", err)
+	}
+	if _, err := svc.Add(ctx, 1, bank.ID, domain.CurrencyEUR, 46300); err != nil {
+		t.Fatalf("seed eur: %v", err)
+	}
+	created, err := svc.CreateAutomation(ctx, 1, "Salary", []domain.AutomationStep{{
+		Kind: domain.AutomationKindFill, BankID: bank.ID, Currency: domain.CurrencyUSD, AmountCents: 50000,
+	}})
+	if err != nil {
+		t.Fatalf("create automation: %v", err)
+	}
+
+	if _, _, err := svc.Run(ctx, 1, created.ID); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	got, err := svc.Get(ctx, 1, bank.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	usd, ok := got.Amount(domain.CurrencyUSD)
+	if !ok || usd != 3700 {
+		t.Fatalf("usd %+v", got.Balances)
+	}
+	eur, ok := got.Amount(domain.CurrencyEUR)
+	if !ok || eur != 46300 {
+		t.Fatalf("eur %+v", got.Balances)
+	}
+	usdt, ok := got.Amount(domain.CurrencyUSDT)
+	if !ok || usdt != 0 {
+		t.Fatalf("usdt %+v", got.Balances)
+	}
+}
+
+func testServiceRates(db *sql.DB, rates service.RateProvider) *service.Service {
+	return service.New(
+		NewBankRepository(db),
+		NewAutomationRepository(db),
+		NewUserRepository(db),
+		NewOperationRepository(db),
+		NewTransactor(db),
+		clock.New(),
+		service.Config{
+			Trial:   service.TrialConfig{Duration: time.Hour.String()},
+			Default: service.DefaultConfig{Currency: domain.CurrencyUSD},
+		},
+		rates,
+	)
 }
 
 func TestOpenRecordsAutomationsMigration(t *testing.T) {

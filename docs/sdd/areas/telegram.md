@@ -29,12 +29,12 @@ The process registers these with Telegram `setMyCommands` on startup so clients 
 | `/feedback` | Ask for text → forward to `ADMIN_TELEGRAM_ID` (user id + username + body) → thank the user. If admin id is unset, say unavailable. No inbox table. |
 | `/rename` | Pick bank (buttons or arg) → type the new name. Duplicate-name error stays on the name step. Recasing the same bank is allowed. Shortcut: `/rename Travelling`. If that full name is missing, `/rename Travelling Holiday` renames `Travelling` → `Holiday`. |
 | `/transfer` | From-bank → source currency → to-bank (includes the source bank) → destination currency → amount. One source balance skips the source-currency step. Same currency writes immediately, creates a missing destination row, and does not quote. Different currencies, including two currencies in one bank, show both amounts and the rate (`1:30`) and write only after Yes (`v1:transfer:fx:ok` / `v1:transfer:fx:no`). The same bank and the same currency is rejected. Zero banks point at `/newbank`. One bank with one currency points at `/add` or `/newbank`. One bank with two or more currencies skips both bank steps. |
-| `/newautomation` | Ask name → duplicate-name error stays on the name step → say the listed operations are not applied yet → collect `add`/`spend` steps until **Finish**. Finish stays on screen for the whole loop, including before the first step. Finish with zero steps stays on the loop. Shortcut: `/newautomation Salary`. Zero banks point at `/newbank` and do not open the loop. Defining does not change balances. |
+| `/newautomation` | Ask name → duplicate-name error stays on the name step → say the listed operations are not applied yet → collect `add`/`spend`/`fill` steps until **Finish**. Fill to cap uses the same currency buttons as Add, then a cap. Finish stays on screen for the whole loop, including before the first step. Finish with zero steps stays on the loop. Shortcut: `/newautomation Salary`. Zero banks point at `/newbank` and do not open the loop. Defining does not change balances. |
 | `/resetautomation` | Pick an automation (buttons or name) → same step collection as create, from scratch. The name stays. **Finish** replaces the stored steps. `/cancel` keeps the old steps. Zero banks point at `/newbank`. |
 | `/deleteautomation` | Pick an automation → confirm → delete the automation only. Banks stay. Shortcut: `/deleteautomation Salary`. |
-| `/automations` | One row button per automation. Read-only: it does not replace an in-flight FSM. Empty list points at `/newautomation`. A tap offers **See operations** and **Run** on separate rows. See operations prints the recipe. Run shows `Run "Salary"?` plus confirm lines, then Yes/No. Yes applies add and spend in one transaction. No and `/cancel` write nothing. A stored `fill` step is refused until `4.22.4`. |
+| `/automations` | One row button per automation. Read-only: it does not replace an in-flight FSM. Empty list points at `/newautomation`. A tap offers **See operations** and **Run** on separate rows. See operations prints the recipe. Run shows `Run "Salary"?` plus confirm lines, then Yes/No. Yes applies add, spend, and fill in one transaction. No and `/cancel` write nothing. A missing FX rate on a fill writes nothing. |
 
-**Later (`4.x`):** `/history`, finance tips, paid-promo copy on extra-bank commands, and fill-to-cap (`4.22.4`). `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
+**Later (`4.x`):** `/history`, finance tips, and paid-promo copy on extra-bank commands. `/currency` is removed. Historical `currency` rows stay readable. Nothing writes new ones.
 
 **Empty state:** if the user has no banks, mutating/list commands say so and point to `/newbank`.
 
@@ -54,9 +54,9 @@ Amount questions name the unit and still ask for a number: `How much should I ad
 
 `/newbank` does **not** take a yes/no include flag or a currency on the same line. After the name is accepted, the bot asks whether the bank counts in the total, then asks for a currency. One row: `€`, `$`, `USDT` (`v1:ccy:EUR`, `v1:ccy:USD`, `v1:ccy:USDT`). If `last_currency` is a valid code outside those three, that code is a fourth button on the right. A typed code goes through `ParseCurrency`. Invalid text edits the prompt and stays on the step. No emoji on the currency prompt.
 
-Add and set currency buttons: one row of currencies already on that bank (display label, rank order), then the picker row (`€`, `$`, `USDT`, plus `last_currency` when it is outside those three) with any code already shown removed. Spend and transfer source buttons are only the balances on that bank. Buttons reuse `v1:ccy:CODE`.
+Add, set, and automation fill currency buttons: one row of currencies already on that bank (display label, rank order), then the picker row (`€`, `$`, `USDT`, plus `last_currency` when it is outside those three) with any code already shown removed. Spend and transfer source buttons are only the balances on that bank. Buttons reuse `v1:ccy:CODE`.
 
-**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`, `v1:automation:<id>`, `v1:automation:see:<id>`, `v1:automation:run:<id>`, `v1:automation:run:ok`, `v1:automation:run:no`, `v1:automation:add`, `v1:automation:spend`, `v1:automation:finish`, `v1:automation:bank:<bankID>`, `v1:automation:del:<id>`, `v1:automation:del:ok`, `v1:automation:del:no`, `v1:resetautomation:<id>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. Automation callbacks carry ids, not amounts; the FSM holds the draft. Run confirm callbacks carry no amounts; the FSM holds the automation id. There is no `v1:currency:` callback.
+**Callback data:** versioned and namespaced, e.g. `v1:add:<bankID>`, `v1:rename:<bankID>`, `v1:ccy:EUR`, `v1:transfer:from:<bankID>`, `v1:transfer:to:<bankID>`, `v1:transfer:fx:ok`, `v1:transfer:fx:no`, `v1:language:<code>`, `v1:automation:<id>`, `v1:automation:see:<id>`, `v1:automation:run:<id>`, `v1:automation:run:ok`, `v1:automation:run:no`, `v1:automation:add`, `v1:automation:spend`, `v1:automation:fill`, `v1:automation:finish`, `v1:automation:bank:<bankID>`, `v1:automation:del:<id>`, `v1:automation:del:ok`, `v1:automation:del:no`, `v1:resetautomation:<id>`. The FX callbacks carry no amounts; the FSM holds the banks, both codes, and both cent amounts. Automation callbacks carry ids, not amounts; the FSM holds the draft. Run confirm callbacks carry no amounts; the FSM holds the automation id. There is no `v1:currency:` callback.
 
 See-operations card, English source, one line per step, definition order, `FormatMoney`. Use the bank name as it is now. If the bank was deleted, keep the line and mark the bank as missing:
 
@@ -65,14 +65,16 @@ Salary
 Travelling += $250.00
 Gifts += $100.00
 Live -= $20.00
+Unplanned fill to $500.00
 ```
 
-Run confirm, English source. The name appears only in `Run "Salary"?`. Each line shows the live starting balance of that currency. Two steps on one bank both show that starting balance:
+Run confirm, English source. The name appears only in `Run "Salary"?`. Add and spend lines show the live starting balance of that currency. A fill line shows the live step-currency balance, the cap, and the shortfall that would be added. Two steps on one bank both show that starting balance. Fill confirm quotes rates to compute the shortfall; Yes recomputes quotes inside the transaction.
 
 ```text
 Run "Salary"?
 Travelling ($240.00) += $250.00
 Live ($40.00) -= $20.00
+Unplanned ($0.00) fill to $500.00 (+= $37.00)
 ```
 
 Success lists each step's own before and after, definition order:

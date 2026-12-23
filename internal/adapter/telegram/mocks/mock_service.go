@@ -1069,6 +1069,96 @@ func (_c *MockService_ListAutomations_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// PreviewFill provides a mock function for the type MockService
+func (_mock *MockService) PreviewFill(ctx context.Context, userID domain.UserID, bankID int64, currency string, cap domain.Money) (domain.Money, domain.Money, error) {
+	ret := _mock.Called(ctx, userID, bankID, currency, cap)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PreviewFill")
+	}
+
+	var r0 domain.Money
+	var r1 domain.Money
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) (domain.Money, domain.Money, error)); ok {
+		return returnFunc(ctx, userID, bankID, currency, cap)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, int64, string, domain.Money) domain.Money); ok {
+		r0 = returnFunc(ctx, userID, bankID, currency, cap)
+	} else {
+		r0 = ret.Get(0).(domain.Money)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, int64, string, domain.Money) domain.Money); ok {
+		r1 = returnFunc(ctx, userID, bankID, currency, cap)
+	} else {
+		r1 = ret.Get(1).(domain.Money)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, domain.UserID, int64, string, domain.Money) error); ok {
+		r2 = returnFunc(ctx, userID, bankID, currency, cap)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockService_PreviewFill_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PreviewFill'
+type MockService_PreviewFill_Call struct {
+	*mock.Call
+}
+
+// PreviewFill is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+//   - bankID int64
+//   - currency string
+//   - cap domain.Money
+func (_e *MockService_Expecter) PreviewFill(ctx any, userID any, bankID any, currency any, cap any) *MockService_PreviewFill_Call {
+	return &MockService_PreviewFill_Call{Call: _e.mock.On("PreviewFill", ctx, userID, bankID, currency, cap)}
+}
+
+func (_c *MockService_PreviewFill_Call) Run(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, cap domain.Money)) *MockService_PreviewFill_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 domain.Money
+		if args[4] != nil {
+			arg4 = args[4].(domain.Money)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_PreviewFill_Call) Return(money domain.Money, money1 domain.Money, err error) *MockService_PreviewFill_Call {
+	_c.Call.Return(money, money1, err)
+	return _c
+}
+
+func (_c *MockService_PreviewFill_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID, bankID int64, currency string, cap domain.Money) (domain.Money, domain.Money, error)) *MockService_PreviewFill_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Rename provides a mock function for the type MockService
 func (_mock *MockService) Rename(ctx context.Context, userID domain.UserID, bankID int64, newName string) (domain.Bank, error) {
 	ret := _mock.Called(ctx, userID, bankID, newName)

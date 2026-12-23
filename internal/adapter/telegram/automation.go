@@ -11,6 +11,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"finbot/internal/domain"
+	"finbot/internal/service"
 )
 
 const (
@@ -21,6 +22,7 @@ const (
 	automationActionRunNo  = "runno"
 	automationActionAdd    = "add"
 	automationActionSpend  = "spend"
+	automationActionFill   = "fill"
 	automationActionFinish = "finish"
 	automationActionBank   = "bank"
 	automationActionDel    = "del"
@@ -278,6 +280,9 @@ func (h *Bot) chooseAutomationAction(
 	case strings.EqualFold(strings.TrimSpace(raw), c.AutomationSpend),
 		strings.EqualFold(strings.TrimSpace(raw), domain.CommandSpend):
 		h.beginAutomationStep(ctx, b, chatID, userID, st, domain.AutomationKindSpend)
+	case strings.EqualFold(strings.TrimSpace(raw), c.AutomationFill),
+		strings.EqualFold(strings.TrimSpace(raw), domain.AutomationKindFill):
+		h.beginAutomationStep(ctx, b, chatID, userID, st, domain.AutomationKindFill)
 	case strings.EqualFold(strings.TrimSpace(raw), c.AutomationFinish):
 		h.finishAutomationDraft(ctx, b, chatID, userID, st)
 	default:
@@ -347,7 +352,7 @@ func (h *Bot) afterAutomationBank(
 	if st.Kind == domain.AutomationKindSpend && len(bank.Balances) == 1 {
 		st.Currency = bank.Balances[0].Currency
 		st.Step = stepAmount
-		h.prompt(ctx, b, chatID, userID, st, askAmountText(ctx, domain.CommandSpend, bank.Name, st.Currency), nil)
+		h.prompt(ctx, b, chatID, userID, st, askAmountText(ctx, automationPromptFlow(st.Kind), bank.Name, st.Currency), nil)
 		return
 	}
 	h.askAutomationCurrency(ctx, b, chatID, userID, st, bank, false)
@@ -374,11 +379,7 @@ func (h *Bot) askAutomationCurrency(
 	}
 	st.Step = stepCurrency
 	st.BankID = bank.ID
-	flow := domain.CommandAdd
-	if st.Kind == domain.AutomationKindSpend {
-		flow = domain.CommandSpend
-	}
-	msg := askCurrencyText(ctx, flow, bank.Name)
+	msg := askCurrencyText(ctx, automationPromptFlow(st.Kind), bank.Name)
 	if invalid {
 		msg = copyFrom(ctx).InvalidCurrency
 	}
@@ -414,12 +415,22 @@ func (h *Bot) chooseAutomationCurrency(
 		}
 	}
 	st.Currency = code
-	flow := domain.CommandAdd
-	if st.Kind == domain.AutomationKindSpend {
-		flow = domain.CommandSpend
-	}
 	st.Step = stepAmount
-	h.prompt(ctx, b, chatID, userID, h.sweepTyped(ctx, b, chatID, st), askAmountText(ctx, flow, bank.Name, code), nil)
+	h.prompt(
+		ctx, b, chatID, userID, h.sweepTyped(ctx, b, chatID, st),
+		askAmountText(ctx, automationPromptFlow(st.Kind), bank.Name, code), nil,
+	)
+}
+
+func automationPromptFlow(kind string) string {
+	switch kind {
+	case domain.AutomationKindSpend:
+		return domain.CommandSpend
+	case domain.AutomationKindFill:
+		return domain.AutomationKindFill
+	default:
+		return domain.CommandAdd
+	}
 }
 
 func (h *Bot) applyAutomationAmount(
@@ -671,7 +682,7 @@ func (h *Bot) askRunAutomation(
 	}
 	card, err := h.automationRunConfirmCard(ctx, userID, automation)
 	if err != nil {
-		replyErr(ctx, b, chatID, "format automation", err)
+		h.replyRunConfirmErr(ctx, b, chatID, err)
 		return
 	}
 	st := fsmState{
@@ -699,7 +710,7 @@ func (h *Bot) continueRunAutomation(
 	if !parsed {
 		card, err := h.runConfirmCard(ctx, userID, st)
 		if err != nil {
-			replyErr(ctx, b, chatID, "format automation", err)
+			h.replyRunConfirmErr(ctx, b, chatID, err)
 			return
 		}
 		h.prompt(ctx, b, chatID, userID, st, card, runAutomationConfirmKeyboard(ctx))
@@ -710,6 +721,14 @@ func (h *Bot) continueRunAutomation(
 		return
 	}
 	h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationRunCancelled)
+}
+
+func (h *Bot) replyRunConfirmErr(ctx context.Context, b *bot.Bot, chatID int64, err error) {
+	if errors.Is(err, service.ErrRateUnavailable) {
+		reply(ctx, b, chatID, copyFrom(ctx).RateUnavailable, nil)
+		return
+	}
+	replyErr(ctx, b, chatID, "format automation", err)
 }
 
 func (h *Bot) runConfirmCard(ctx context.Context, userID domain.UserID, st fsmState) (string, error) {
@@ -752,8 +771,8 @@ func (h *Bot) finishRunAutomationErr(
 		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).UnknownAutomation(st.Name))
 	case errors.Is(err, domain.ErrBankNotFound):
 		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationOutOfDate)
-	case errors.Is(err, domain.ErrAutomationFillUnavailable):
-		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).AutomationFillUnavailable)
+	case errors.Is(err, service.ErrRateUnavailable):
+		h.done(ctx, b, chatID, userID, st, copyFrom(ctx).RateUnavailable)
 	case errors.Is(err, domain.ErrCurrencyNotInBank):
 		h.done(ctx, b, chatID, userID, st, h.missingRunCurrency(ctx, userID, st))
 	default:
@@ -836,7 +855,19 @@ func (h *Bot) automationRunConfirmCard(
 		case domain.AutomationKindSpend:
 			lines = append(lines, c.AutomationConfirmSpendLine(bankName, current, amount))
 		case domain.AutomationKindFill:
-			lines = append(lines, c.AutomationFillLine(bankName, amount))
+			if err != nil {
+				lines = append(lines, c.AutomationFillLine(bankName, amount))
+				continue
+			}
+			_, shortfall, previewErr := h.svc.PreviewFill(
+				ctx, userID, step.BankID, step.Currency, step.AmountCents,
+			)
+			if previewErr != nil {
+				return "", fmt.Errorf("preview fill: %w", previewErr)
+			}
+			lines = append(lines, c.AutomationConfirmFillLine(
+				bankName, current, amount, domain.FormatMoney(shortfall, step.Currency),
+			))
 		default:
 			lines = append(lines, c.AutomationConfirmAddLine(bankName, current, amount))
 		}
@@ -933,6 +964,12 @@ func (h *Bot) handleAutomationCallback(ctx context.Context, b *bot.Bot, update *
 			return
 		}
 		h.beginAutomationStep(ctx, b, chatID, userID, st, domain.AutomationKindSpend)
+	case automationActionFill:
+		if !automationDraftPick(st) {
+			h.stripStale(ctx, b, update, st)
+			return
+		}
+		h.beginAutomationStep(ctx, b, chatID, userID, st, domain.AutomationKindFill)
 	case automationActionFinish:
 		if !automationDraftPick(st) {
 			h.stripStale(ctx, b, update, st)
@@ -981,6 +1018,8 @@ func parseAutomationCallback(data string) (action string, id int64, ok bool) {
 		return automationActionAdd, 0, true
 	case callbackAutomationSpend:
 		return automationActionSpend, 0, true
+	case callbackAutomationFill:
+		return automationActionFill, 0, true
 	case callbackAutomationFinish:
 		return automationActionFinish, 0, true
 	case callbackAutomationDelOK:
@@ -1020,11 +1059,14 @@ func automationDraftPick(st fsmState) bool {
 func automationLoopKeyboard(ctx context.Context) *models.InlineKeyboardMarkup {
 	c := copyFrom(ctx)
 	return &models.InlineKeyboardMarkup{
-		InlineKeyboard: [][]models.InlineKeyboardButton{{
-			{Text: c.AutomationAdd, CallbackData: callbackAutomationAdd},
-			{Text: c.AutomationSpend, CallbackData: callbackAutomationSpend},
-			{Text: c.AutomationFinish, CallbackData: callbackAutomationFinish},
-		}},
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: c.AutomationAdd, CallbackData: callbackAutomationAdd},
+				{Text: c.AutomationSpend, CallbackData: callbackAutomationSpend},
+				{Text: c.AutomationFill, CallbackData: callbackAutomationFill},
+			},
+			{{Text: c.AutomationFinish, CallbackData: callbackAutomationFinish}},
+		},
 	}
 }
 

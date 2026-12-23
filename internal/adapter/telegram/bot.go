@@ -90,6 +90,13 @@ type Service interface {
 		userID domain.UserID,
 		automationID int64,
 	) (domain.Automation, []domain.AutomationResult, error)
+	PreviewFill(
+		ctx context.Context,
+		userID domain.UserID,
+		bankID int64,
+		currency string,
+		cap domain.Money,
+	) (domain.Money, domain.Money, error)
 }
 
 var _ HTTPClient = (*http.Client)(nil)
