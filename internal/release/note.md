@@ -1,115 +1,55 @@
 en:
-💱 Several currencies in one bank
+📁 Payday used to mean typing the same moves again
 
-A bank held one currency. Dollars and zloty needed two banks. /currency only renamed the number, so a dollar balance could be shown as hryvnia. /transfer could not convert, so both sides were edited by hand and the rate was never kept.
+Salary landed, and the split lived in your head. /add Travelling 250. /add Gifts 100. /add Condo 1160. Then check Unplanned and Personal and top them up by hand. Miss one bank, or type the wrong amount, and the month starts crooked.
 
-A bank now keeps one balance per currency. /bank lists them. /currency is gone. /total and /all still add each currency on its own.
+Save that split once as Salary.
 
-💸 /add, /spend, /set
+/newautomation Salary
+Add $250 to Travelling, $100 to Gifts, $1160 to Condo. Fill Unplanned to $500 and Personal to $900. Finish. Banks stay as they are.
 
-/add Holiday 100 PLN
-Adds 100 PLN. A longer name works the same way: /add Holiday Fund 100 PLN.
+When the money arrives: /automations → Salary → Run. You see the recipe, tap Yes, and the banks move together. Unplanned and Personal only get what they still need to reach the cap. If a bank is already there, it stays.
 
-The amount is a number: 100, 10.5, or 10.50. The currency is the code after it — USD, EUR, UAH, or USDT. $100 and 100 USD are not amounts. An unknown code, such as BTC, is rejected and nothing is written.
-
-/add and /set create a currency the bank does not have yet. /spend of a missing currency writes nothing. A negative amount is rejected on /add and /spend. /set may be zero or negative.
-
-↔️ /transfer
-
-/transfer Holiday Gifts 50
-Moves the same currency at once.
-
-/transfer Holiday USD Gifts PLN 50
-Converts 50 USD from Holiday into PLN on Gifts.
-
-/transfer Holiday USD PLN 50
-Converts inside Holiday, from USD to PLN.
-
-You see both amounts and the rate. 1:4 means 4 units of the second currency for 1 of the first. Nothing moves until you tap Yes.
+/resetautomation when the split changes. /deleteautomation when you no longer want the recipe.
 
 ru:
-💱 Несколько валют в одном банке
+📁 Раньше в день зарплаты приходилось снова набирать те же шаги
 
-В банке была одна валюта. Доллары и злотые требовали двух банков. /currency только переименовывал число, и долларовый остаток мог отображаться как гривна. /transfer не конвертировал, поэтому обе стороны правились вручную, а курс нигде не сохранялся.
+Зарплата пришла, а раскладка жила в голове. /add Travelling 250. /add Gifts 100. /add Condo 1160. Потом проверить Unplanned и Personal и докинуть вручную. Пропустить банк или ошибиться в сумме — и месяц начинается криво.
 
-Теперь у банка отдельный остаток на каждую валюту. /bank показывает каждый. Команды /currency больше нет. /total и /all по-прежнему суммируют каждую валюту отдельно.
+Сохраните эту раскладку один раз как Salary.
 
-💸 /add, /spend, /set
+/newautomation Salary
+Добавьте $250 в Travelling, $100 в Gifts, $1160 в Condo. Пополните Unplanned до $500 и Personal до $900. Готово. Банки пока не меняются.
 
-/add Holiday 100 PLN
-Добавляет 100 PLN. Более длинное имя работает так же: /add Holiday Fund 100 PLN.
+Когда деньги пришли: /automations → Salary → Запустить. Бот показывает рецепт, вы жмёте «Да», и банки меняются вместе. Unplanned и Personal получают только то, чего не хватает до лимита. Если банк уже на месте, он остаётся как есть.
 
-Сумма — число: 100, 10.5 или 10.50. Валюта — код после неё: USD, EUR, UAH или USDT. $100 и 100 USD — не суммы. Неизвестный код, например BTC, отклоняется, и запись не создаётся.
-
-/add и /set создают валюту, которой в банке ещё нет. /spend отсутствующей валюты ничего не записывает. Отрицательная сумма на /add и /spend отклоняется. /set может быть нулём или отрицательным.
-
-↔️ /transfer
-
-/transfer Holiday Gifts 50
-Сразу переносит ту же валюту.
-
-/transfer Holiday USD Gifts PLN 50
-Конвертирует 50 USD из Holiday в PLN на Gifts.
-
-/transfer Holiday USD PLN 50
-Конвертирует внутри Holiday, из USD в PLN.
-
-Бот показывает обе суммы и курс. 1:4 означает 4 единицы второй валюты за 1 единицу первой. Деньги не двигаются, пока вы не нажмёте «Да».
+/resetautomation — когда раскладка изменилась. /deleteautomation — когда рецепт больше не нужен.
 
 uk:
-💱 Кілька валют в одному банку
+📁 Раніше в день зарплати доводилося знову набирати ті самі кроки
 
-У банку була одна валюта. Долари і злоті потребували двох банків. /currency лише перейменовував число, і доларовий залишок міг показуватися як гривня. /transfer не конвертував, тож обидві сторони правилися вручну, а курс ніде не зберігався.
+Зарплата прийшла, а розкладка жила в голові. /add Travelling 250. /add Gifts 100. /add Condo 1160. Потім перевірити Unplanned і Personal і докинути вручну. Пропустити банк або помилитися в сумі — і місяць починається криво.
 
-Тепер банк має окремий залишок на кожну валюту. /bank показує кожен. Команди /currency більше немає. /total і /all як і раніше підсумовують кожну валюту окремо.
+Збережіть цю розкладку один раз як Salary.
 
-💸 /add, /spend, /set
+/newautomation Salary
+Додайте $250 до Travelling, $100 до Gifts, $1160 до Condo. Поповніть Unplanned до $500 і Personal до $900. Готово. Банки поки не змінюються.
 
-/add Holiday 100 PLN
-Додає 100 PLN. Довше ім'я працює так само: /add Holiday Fund 100 PLN.
+Коли гроші прийшли: /automations → Salary → Запустити. Бот показує рецепт, ви тиснете «Так», і банки змінюються разом. Unplanned і Personal отримують лише те, чого бракує до ліміту. Якщо банк уже на місці, він лишається як є.
 
-Сума — число: 100, 10.5 або 10.50. Валюта — код після неї: USD, EUR, UAH або USDT. $100 і 100 USD — не суми. Невідомий код, наприклад BTC, відхиляється, і запис не створюється.
-
-/add і /set створюють валюту, якої в банку ще немає. /spend відсутньої валюти нічого не записує. Від'ємна сума на /add і /spend відхиляється. /set може бути нулем або від'ємним.
-
-↔️ /transfer
-
-/transfer Holiday Gifts 50
-Одразу переносить ту саму валюту.
-
-/transfer Holiday USD Gifts PLN 50
-Конвертує 50 USD з Holiday у PLN на Gifts.
-
-/transfer Holiday USD PLN 50
-Конвертує всередині Holiday, з USD у PLN.
-
-Бот показує обидві суми і курс. 1:4 означає 4 одиниці другої валюти за 1 одиницю першої. Гроші не рухаються, доки ви не натиснете «Так».
+/resetautomation — коли розкладка змінилася. /deleteautomation — коли рецепт більше не потрібен.
 
 md:
-💱 Май мулте валюте ынтр-о банкэ
+📁 Ынаинте, ын зиуа де салариу, требуя сэ скрий дин ноу ачеляшь мишкэрь
 
-О банкэ циня о сингурэ валютэ. Доларий ши злоций авяу невойе де доуэ бэнчь. /currency доар реденумеа нумэрул, ашэ кэ ун солд ын доларь путя фи аратэт ка гривнэ. /transfer ну конвертя, ашэ кэ амбеле пэрць ерау коректате де мынэ, яр курсул ну ера пэстрат.
+Салариул а венит, яр ымпэрциря трэя ын кап. /add Travelling 250. /add Gifts 100. /add Condo 1160. Апой верификай Unplanned ши Personal ши комплектай де мынэ. Сэ сэрь о банкэ сау сэ грешешть сума — ши луна ынчепе стрымб.
 
-Акум о банкэ цине кыте ун солд пентру фиекаре валютэ. /bank ле аратэ пе фиекаре. Команда /currency ну май екзистэ. /total ши /all адунэ ын континуаре фиекаре валютэ сепарат.
+Салвязэ ачастэ ымпэрцире о датэ ка Salary.
 
-💸 /add, /spend, /set
+/newautomation Salary
+Адаугэ $250 ла Travelling, $100 ла Gifts, $1160 ла Condo. Комплектязэ Unplanned пынэ ла $500 ши Personal пынэ ла $900. Гата. Бэнчиле ынкэ ну се скимбэ.
 
-/add Holiday 100 PLN
-Адаугэ 100 PLN. Ун нуме май лунг мерӂе ла фел: /add Holiday Fund 100 PLN.
+Кынд ау венит баний: /automations → Salary → Порнеште. Везь рецета, апець «Да», ши бэнчиле се мишкэ ымпреунэ. Unplanned ши Personal примеск доар кыт ле липсеште пынэ ла лимит. Дакэ банка есте дежа аколо, рэмыне кум есте.
 
-Сума есте ун нумэр: 100, 10.5 сау 10.50. Валюта есте кодул де дупэ еа — USD, EUR, UAH сау USDT. $100 ши 100 USD ну сынт суме. Ун код некуноскут, де екземплу BTC, есте респинс ши нимик ну се скрие.
-
-/add ши /set креязэ о валютэ пе каре банка ну о аре ынкэ. /spend ал уней валюте липсэ ну скрие нимик. О сумэ негативэ ла /add ши /spend есте респинсэ. /set поате фи зеро сау негатив.
-
-↔️ /transfer
-
-/transfer Holiday Gifts 50
-Мутэ имедиат ачеяшь валютэ.
-
-/transfer Holiday USD Gifts PLN 50
-Конвертеште 50 USD дин Holiday ын PLN пе Gifts.
-
-/transfer Holiday USD PLN 50
-Конвертеште ын интериорул Holiday, дин USD ын PLN.
-
-Везь амбеле суме ши курсул. 1:4 ынсямнэ 4 унитэць дин а доуа валютэ пентру 1 дин прима. Нимик ну се мутэ пынэ апэсэць «Да».
+/resetautomation кынд ымпэрциря се скимбэ. /deleteautomation кынд ну май врей рецета.
