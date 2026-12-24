@@ -186,7 +186,7 @@ GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) r
 
 Job `common` succeeds only if those three succeeded.
 
-**Deploy** (`needs: common`) is **manual**. It runs only on **Actions → CI → Run workflow** with **Deploy to Railway** checked, on `master` / `main`. Choose **production** or **staging**. It does not run on push, pull requests, or a dispatch with the checkbox off. It deploys the existing `Dockerfile` with the Railway CLI to that environment's bot service and web service. If deploy fails, the workflow fails. Missing token or service ids for the chosen environment fails **deploy**. GitHub does not allow `secrets` in a job-level `if`; that pattern invalidates the whole workflow file, so `unit:test` / `lint` / `common` never start. Use a Railway **project token** as `RAILWAY_TOKEN` (production) and `RAILWAY_STAGING_TOKEN` (staging); leave project id / environment unset unless the CLI needs them.
+**Deploy** (`needs: common`) is **manual**. It runs only on **Actions → CI → Run workflow** with **Deploy to Railway** checked, on `master` / `main`. Choose **production** or **staging**. It does not run on push, pull requests, or a dispatch with the checkbox off. It deploys the existing `Dockerfile` with the Railway CLI to that environment's bot service and web service. If deploy fails, the workflow fails. Missing token or service ids for the chosen environment fails **deploy**. GitHub does not allow `secrets` in a job-level `if`; that pattern invalidates the whole workflow file, so `unit:test` / `lint` / `common` never start. Use a Railway **project token** as `RAILWAY_TOKEN` (production) and `RAILWAY_STAGING_TOKEN` (staging). Create each token in that environment. Leave project id / environment unset. A project token already selects its environment; passing `--environment` makes Railway reject the token.
 
 A green GitHub check named like **kind-compassion - bot** is Railway’s GitHub app, not this workflow. If that is the only check, Actions never parsed `ci.yml` and Railway is deploying from git. Turn that off.
 
@@ -199,10 +199,10 @@ Secrets:
 | `RAILWAY_WEB_SERVICE_ID` | production | Production Mini App web service id |
 | `RAILWAY_PROJECT_ID` | if the CLI asks | Production project id |
 | `RAILWAY_ENVIRONMENT` | if the CLI asks | Production environment name or id |
-| `RAILWAY_STAGING_TOKEN` | staging | Railway **project token** for the staging environment |
+| `RAILWAY_STAGING_TOKEN` | staging | Railway **project token** created **in the staging environment** (not an account API token, not the production token) |
 | `RAILWAY_STAGING_SERVICE_ID` | staging | Staging bot worker service id |
 | `RAILWAY_STAGING_WEB_SERVICE_ID` | staging | Staging Mini App web service id |
-| `RAILWAY_STAGING_PROJECT_ID` | if the CLI asks | Staging project id |
+| `RAILWAY_STAGING_PROJECT_ID` | if the CLI asks | Staging project id. Leave unset with a project token |
 
 Do not put production URLs or tokens in git. Branch protection should require **`common`**, not `deploy`, so empty secrets do not block merges.
 
