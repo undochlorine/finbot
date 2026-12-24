@@ -26,13 +26,19 @@ const (
 )
 
 var en = Catalog{
+	OpenApp: "Open app",
+
 	Start: `👋 Welcome to Finbot. Split money into named banks and track balances.
 Some banks count toward your total; some do not.
+
+Tap Open app to use the ledger in Telegram. Chat commands still work.
 
 Send /help to see all commands. You can type a bank name after a command
 (names may contain spaces), for example /newbank Holiday, /rename Holiday, or /transfer Holiday Gifts 50.`,
 
 	Help: `Finbot commands:
+
+Open app - daily ledger in Telegram
 
 /start - welcome
 /help - this list

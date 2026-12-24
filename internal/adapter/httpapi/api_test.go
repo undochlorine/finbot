@@ -336,6 +336,34 @@ func TestPatchLocaleWritesUsersLocale(t *testing.T) {
 	require.JSONEq(t, `{"locale":"ru"}`, rec.Body.String())
 }
 
+func TestHTTPAddDoesNotNotifyChat(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	cache := mocks.NewMockCache(t)
+	notify := mocks.NewMockNotifier(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	cache.EXPECT().Get(anyCtx, "idempotency:42:add-silent").Return(nil, false, nil)
+	cache.EXPECT().SetNX(anyCtx, "idempotency:42:add-silent", mock.Anything, 24*time.Hour).Return(true, nil)
+	svc.EXPECT().Add(anyCtx, testUserID, testBankID, "USD", domain.Money(1500)).Return(domain.Bank{
+		ID:             testBankID,
+		UserID:         testUserID,
+		Name:           "Holiday",
+		IncludeInTotal: true,
+		Balances:       []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 1500}},
+	}, nil)
+	cache.EXPECT().Set(anyCtx, "idempotency:42:add-silent", mock.Anything, 24*time.Hour).Return(nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: cache, notify: notify, adminID: 99})
+	req := signedRequest(t, http.MethodPost, "/v1/banks/7/add", []byte(`{"currency":"USD","amount_cents":1500}`), now)
+	req.Header.Set("Idempotency-Key", "add-silent")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.True(t, notify.AssertNotCalled(t, "Notify"))
+}
+
 func TestFeedbackForwardsToAdmin(t *testing.T) {
 	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
 	svc := mocks.NewMockService(t)

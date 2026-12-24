@@ -109,12 +109,16 @@ func (h *Bot) handleStart(ctx context.Context, b *bot.Bot, update *models.Update
 		h.offerLanguage(ctx, b, chatID, userID, commandStart)
 		return
 	}
-	reply(ctx, b, messageChatID(update), copyFrom(ctx).Start, nil)
+	chatID := messageChatID(update)
+	h.setChatMenuButton(ctx, chatID)
+	reply(ctx, b, chatID, copyFrom(ctx).Start, h.openAppKeyboard(ctx))
 }
 
 func (h *Bot) handleHelp(ctx context.Context, b *bot.Bot, update *models.Update) {
 	ctx = withCommand(ctx, commandHelp)
-	reply(ctx, b, messageChatID(update), copyFrom(ctx).Help, nil)
+	chatID := messageChatID(update)
+	h.setChatMenuButton(ctx, chatID)
+	reply(ctx, b, chatID, copyFrom(ctx).Help, h.openAppKeyboard(ctx))
 }
 
 func (h *Bot) handleCancel(ctx context.Context, b *bot.Bot, update *models.Update) {

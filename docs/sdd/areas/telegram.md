@@ -12,8 +12,8 @@ The process registers these with Telegram `setMyCommands` on startup so clients 
 
 | Command | Flow |
 | --- | --- |
-| `/start` | Upsert user. If `locale` is empty/unknown, ask language (buttons: English, Русский, Українська, Moldovenească) then show the welcome in that catalog. If locale is already set, short intro and point to `/help`. First valid `/start <telegram-id>` stores `referred_by` if still null. Later payloads do not overwrite. Self-referral is ignored. No rewards until `4.15`. |
-| `/help` | List commands (catalog-keyed; slash names stay English) |
+| `/start` | Upsert user. If `locale` is empty/unknown, ask language (buttons: English, Русский, Українська, Moldovenească) then show the welcome in that catalog. If locale is already set, short intro and point to `/help`. Welcome mentions Open app. When `WEB_PUBLIC_URL` is HTTPS, the reply also has a Web App button and the chat menu button is set for that chat in the user's locale. First valid `/start <telegram-id>` stores `referred_by` if still null. Later payloads do not overwrite. Self-referral is ignored. No rewards until `4.15`. |
+| `/help` | List commands (catalog-keyed; slash names stay English). Mentions Open app. HTTPS `WEB_PUBLIC_URL` attaches the same Web App button. Slash command lines stay. |
 | `/language` | Re-offer the same language buttons. Persist `users.locale`. Command-menu descriptions stay English (`setMyCommands` is bot-wide). |
 | `/newbank` | Ask name → duplicate-name error immediately if taken (stay on name) → else ask “Count in total?” yes/no buttons (or type `yes`/`no` or the catalog Yes/No) → currency. Shortcut: `/newbank Travelling`. Names may contain spaces, so `/newbank Holiday yes` is a bank named `Holiday yes`, not a name plus include flag. The bank is inserted only after a valid code. `/cancel` on the currency step writes nothing and does not change `last_currency`. |
 | `/add` | Pick bank → currency → amount. Add does not skip the currency step when the bank has one currency. That step is how the next currency appears. A missing balance is created at the amount. |
@@ -205,6 +205,8 @@ The table is a **baseline**, not a closed list. An implementer may add other off
 ## Mini App
 
 The Mini App is a second client of the same service use cases. Chat commands above stay unchanged. A Mini App write does not post an outcome to the chat.
+
+Open app: `/start` and `/help` mention it. On startup the bot calls `setChatMenuButton` with the English label when `WEB_PUBLIC_URL` is HTTPS. `/start` and `/help` then set that chat's menu button in the user's locale. Main Mini App and the BotFather menu URL are operator BotFather settings on that environment's HTTPS origin. The shell reads `start_param` and still opens Home.
 
 Home shows grouped totals and every bank. Banks lists every bank. A card shows the include flag and one line per currency, zeros included. Display matches chat cards. Totals never convert. Empty ledger offers create bank.
 

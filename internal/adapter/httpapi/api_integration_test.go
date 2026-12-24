@@ -453,10 +453,33 @@ func TestHTTPSameCurrencyTransfer(t *testing.T) {
 	require.Equal(t, domain.Money(300), result.To.Balances[0].AmountCents)
 }
 
+func TestHTTPMiniAppCallUpdatesActivity(t *testing.T) {
+	api := startAPI(t)
+	me := api.do(t, http.MethodGet, "/v1/me", userA, "", nil)
+	require.Equal(t, http.StatusOK, me.Status)
+
+	stale := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	warned := stale.Add(time.Hour)
+	_, err := api.db.ExecContext(t.Context(), `
+		UPDATE users
+		SET last_activity_at = $1, inactivity_warned_at = $2
+		WHERE telegram_id = $3`, stale, warned, userA)
+	require.NoError(t, err)
+
+	listed := api.do(t, http.MethodGet, "/v1/banks", userA, "", nil)
+	require.Equal(t, http.StatusOK, listed.Status)
+
+	stored, err := postgres.NewUserRepository(api.db).Get(t.Context(), userA)
+	require.NoError(t, err)
+	require.True(t, stored.LastActivityAt.After(stale))
+	require.Nil(t, stored.InactivityWarnedAt)
+}
+
 type apiHarness struct {
 	handler http.Handler
 	cache   *rediscache.Cache
 	db      *sql.DB
+	svc     *service.Service
 }
 
 type apiResponse struct {
@@ -530,7 +553,7 @@ func startAPI(t *testing.T, extra ...apiStart) *apiHarness {
 		Notifier:       opts.notify,
 	})
 	require.NoError(t, err)
-	return &apiHarness{handler: api.Handler(), cache: cache, db: db}
+	return &apiHarness{handler: api.Handler(), cache: cache, db: db, svc: svc}
 }
 
 func (a *apiHarness) seedRates(t *testing.T, rates map[string]string) {

@@ -250,7 +250,7 @@ Set these on the Railway **bot** and **web** services in that environment. The a
 | `BOT_TOKEN` | yes | yes | Railway `dev` uses the **dev** BotFather token. Production uses the live token. |
 | `DATABASE_URL` | yes | yes | Private Postgres URL. Use TLS (`sslmode=require` or the vendor URL as issued) |
 | `REDIS_URL` | yes | yes | Private Redis URL (`redis://` or `rediss://`, or the vendor URL as issued) |
-| `WEB_PUBLIC_URL` | no | yes | That environment's public HTTPS origin, no path |
+| `WEB_PUBLIC_URL` | yes | yes | That environment's public HTTPS origin, no path. The bot uses it for the Open app menu button and `/start` `/help` Web App button |
 | `WEBAPP_AUTH_TTL` | no | no | Default `24h`. Omit to keep the default |
 | `WEBAPP_IDEMPOTENCY_TTL` | no | no | Default `24h`. Omit to keep the default |
 | `HTTP_ADDR` | no | no | Default `:8080`. Omit on Railway; `PORT` wins |

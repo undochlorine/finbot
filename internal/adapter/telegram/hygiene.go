@@ -131,11 +131,23 @@ func (h *Bot) done(
 	st fsmState,
 	message string,
 ) {
+	h.finish(ctx, b, chatID, userID, st, message, nil)
+}
+
+func (h *Bot) finish(
+	ctx context.Context,
+	b *bot.Bot,
+	chatID int64,
+	userID domain.UserID,
+	st fsmState,
+	message string,
+	markup models.ReplyMarkup,
+) {
 	deleteMessages(ctx, b, chatID, st.SweepIDs)
 	if st.PromptID != 0 {
-		editMessage(ctx, b, chatID, st.PromptID, message, nil)
+		editMessage(ctx, b, chatID, st.PromptID, message, markup)
 	} else {
-		sendMessage(ctx, b, chatID, message, nil)
+		sendMessage(ctx, b, chatID, message, markup)
 	}
 	h.clearFSM(ctx, userID)
 }
