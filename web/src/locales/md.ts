@@ -56,4 +56,26 @@ export const md: Record<CopyKey, string> = {
   "bank.spent": "С-ау келтуит {amount} дин \"{name}\". Солдул есте де {balance}.",
   "bank.set_to": "А сетат \"{name}\" ла {balance}.",
   "bank.done": "Гата",
+  "bank.transfer": "Трансфер",
+  "transfer.ask_from": "Де ла че банкэ се фаче трансферул?",
+  "transfer.ask_source": "Че валютэ сэ трансфер дин \"{name}\"?",
+  "transfer.ask_to": "Трансферул де ла \"{from}\" кынтре че банкэ?",
+  "transfer.ask_dest": "Че валютэ требуе сэ примеаскэ \"{name}\"?",
+  "transfer.ask_amount": "Кыт ар требуи сэ трансфер дин \"{from}\" ла \"{to}\" ({unit})?",
+  "transfer.confirm":
+    "Ун трансфер де {amount} дин \"{from}\" ын \"{to}\" ва фи {dest}, ла курсул 1:{rate}. Конфирмь?",
+  "transfer.confirm_convert":
+    "Скимбаря а {amount} ын \"{name}\" ва адауга {dest}, ла курсул 1:{rate}. Конфирмь?",
+  "transfer.different_currency": "Алеӂе о алтэ валютэ.",
+  "transfer.need_currency_or_bank": "Адаугэ о валютэ сау креязэ о алтэ банкэ.",
+  "transfer.fx_not_done": "Бинэ, н-ам трансферат нимик.",
+  "transfer.rate_unavailable": "Н-ам путут обцине курсул. Нимик н-а фост трансферат.",
+  "transfer.amount_too_small": "Сума есте пря микэ пентру скимб. Тримите о сумэ май маре.",
+  "transfer.banks_changed": "Бэнчиле с-ау скимбат. Нимик н-а фост трансферат. Ынчепе трансферул дин ноу.",
+  "transfer.done":
+    "Ам трансферат {amount} дин \"{from}\" ын \"{to}\". {from}: {from_balance}. {to}: {to_balance}.",
+  "transfer.done_fx":
+    "Ам трансферат {amount} дин \"{from}\" ын \"{to}\" ка {dest}. {from}: {from_balance}. {to}: {to_balance}.",
+  "transfer.converted":
+    "Ам конвертит {amount} ын {dest} ын \"{name}\". {source}: {source_balance}. {dest_code}: {dest_balance}.",
 };

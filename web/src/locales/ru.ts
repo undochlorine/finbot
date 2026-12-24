@@ -56,4 +56,24 @@ export const ru: Record<CopyKey, string> = {
   "bank.spent": "Списано {amount} из «{name}». Баланс: {balance}.",
   "bank.set_to": "Банк «{name}» установлен на {balance}.",
   "bank.done": "Готово",
+  "bank.transfer": "Перевести",
+  "transfer.ask_from": "С какого банка перевести?",
+  "transfer.ask_source": "Какую валюту перевести из «{name}»?",
+  "transfer.ask_to": "Перевести из «{from}» в какой банк?",
+  "transfer.ask_dest": "Какую валюту должен получить «{name}»?",
+  "transfer.ask_amount": "Сколько перевести из «{from}» в «{to}» ({unit})?",
+  "transfer.confirm":
+    "Перевод {amount} из «{from}» в «{to}» составит {dest} по курсу 1:{rate}. Подтвердить?",
+  "transfer.confirm_convert": "Обмен {amount} в «{name}» добавит {dest} по курсу 1:{rate}. Подтвердить?",
+  "transfer.different_currency": "Выберите другую валюту.",
+  "transfer.need_currency_or_bank": "Добавьте валюту или создайте ещё один банк.",
+  "transfer.fx_not_done": "Хорошо, я ничего не перевёл.",
+  "transfer.rate_unavailable": "Не удалось получить курс. Ничего не переведено.",
+  "transfer.amount_too_small": "Сумма слишком мала для обмена. Отправьте большую сумму.",
+  "transfer.banks_changed": "Эти банки изменились. Ничего не переведено. Начните перевод снова.",
+  "transfer.done": "Переведено {amount} из «{from}» в «{to}». {from}: {from_balance}. {to}: {to_balance}.",
+  "transfer.done_fx":
+    "Переведено {amount} из «{from}» в «{to}» как {dest}. {from}: {from_balance}. {to}: {to_balance}.",
+  "transfer.converted":
+    "Обменено {amount} на {dest} в «{name}». {source}: {source_balance}. {dest_code}: {dest_balance}.",
 };

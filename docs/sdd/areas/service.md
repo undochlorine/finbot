@@ -120,6 +120,8 @@ The Mini App creates a bank with `POST /v1/banks` (`CreateBank`: name, include f
 
 The Mini App adds, spends, and sets with `POST /v1/banks/{id}/add`, `/spend`, and `/set`. The body is a currency code and integer cents. The client parses a typed number into cents and rejects a currency token on the amount. Add and set may name a currency that is not yet on the bank. Spend of a missing currency is `currency_not_in_bank` and writes nothing. Negative add/spend cents are `invalid_amount`. Each submit sends a new `Idempotency-Key`. Replay of the same key returns the first result and does not apply money twice. These calls use the same `Add`, `Spend`, and `Set` use cases as chat.
 
+The Mini App quotes with `POST /v1/transfers/quote` and writes with `POST /v1/transfers`. The body names both banks, both currency codes, and integer source cents. Same currency omits `confirmed_dest_cents` and writes immediately. Different currencies quote first, then confirm with `confirmed_dest_cents`. Quote writes nothing and does not require `Idempotency-Key`. A moved quote is `quote_moved` with the new dest cents and rate label, and writes nothing. Zero or negative transfer cents are `invalid_amount`. A converted amount that rounds to zero is `converted_amount_zero`. A missing rate is `rate_unavailable`. These calls use the same `Convert` and `Transfer` use cases as chat.
+
 ## Domain sketches
 
 ```go

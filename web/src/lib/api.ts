@@ -27,13 +27,36 @@ export type Total = {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly destCents?: number;
+  readonly rateLabel?: string;
 
-  constructor(status: number, code: string) {
+  constructor(status: number, code: string, destCents?: number, rateLabel?: string) {
     super(code);
     this.status = status;
     this.code = code;
+    this.destCents = destCents;
+    this.rateLabel = rateLabel;
   }
 }
+
+export type TransferInput = {
+  from_bank_id: number;
+  from_currency: string;
+  to_bank_id: number;
+  to_currency: string;
+  amount_cents: number;
+  confirmed_dest_cents?: number;
+};
+
+export type Quote = {
+  dest_cents: number;
+  rate_label: string;
+};
+
+export type TransferResult = {
+  from: Bank;
+  to: Bank;
+};
 
 export async function getMe(initData: string): Promise<Me> {
   return request<Me>("GET", "/v1/me", initData);
@@ -97,6 +120,30 @@ export async function setMoney(
   return request<Bank>("POST", `/v1/banks/${id}/set`, initData, input, crypto.randomUUID());
 }
 
+export async function quoteTransfer(initData: string, input: TransferInput): Promise<Quote> {
+  return request<Quote>("POST", "/v1/transfers/quote", initData, {
+    from_bank_id: input.from_bank_id,
+    from_currency: input.from_currency,
+    to_bank_id: input.to_bank_id,
+    to_currency: input.to_currency,
+    amount_cents: input.amount_cents,
+  });
+}
+
+export async function transferMoney(initData: string, input: TransferInput): Promise<TransferResult> {
+  const body: TransferInput = {
+    from_bank_id: input.from_bank_id,
+    from_currency: input.from_currency,
+    to_bank_id: input.to_bank_id,
+    to_currency: input.to_currency,
+    amount_cents: input.amount_cents,
+  };
+  if (input.confirmed_dest_cents !== undefined) {
+    body.confirmed_dest_cents = input.confirmed_dest_cents;
+  }
+  return request<TransferResult>("POST", "/v1/transfers", initData, body, crypto.randomUUID());
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -120,15 +167,27 @@ async function request<T>(
   });
   if (!resp.ok) {
     let code = "internal";
+    let destCents: number | undefined;
+    let rateLabel: string | undefined;
     try {
-      const errBody = (await resp.json()) as { code?: string };
+      const errBody = (await resp.json()) as {
+        code?: string;
+        dest_cents?: number;
+        rate_label?: string;
+      };
       if (errBody.code) {
         code = errBody.code;
+      }
+      if (typeof errBody.dest_cents === "number") {
+        destCents = errBody.dest_cents;
+      }
+      if (errBody.rate_label) {
+        rateLabel = errBody.rate_label;
       }
     } catch {
       code = "internal";
     }
-    throw new ApiError(resp.status, code);
+    throw new ApiError(resp.status, code, destCents, rateLabel);
   }
   if (resp.status === 204) {
     return undefined as T;

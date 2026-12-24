@@ -14,6 +14,7 @@
     onAdd,
     onSpend,
     onSet,
+    onTransfer,
     onRename,
     onDelete,
   }: {
@@ -25,6 +26,7 @@
     onAdd: () => void;
     onSpend: () => void;
     onSet: () => void;
+    onTransfer: () => void;
     onRename: () => void;
     onDelete: () => void;
   } = $props();
@@ -56,6 +58,7 @@
     <button class="choice" type="button" onclick={onAdd}>{t(locale, "bank.add")}</button>
     <button class="choice" type="button" onclick={onSpend}>{t(locale, "bank.spend")}</button>
     <button class="choice" type="button" onclick={onSet}>{t(locale, "bank.set")}</button>
+    <button class="choice" type="button" onclick={onTransfer}>{t(locale, "bank.transfer")}</button>
     <button class="choice" type="button" onclick={onRename}>{t(locale, "bank.rename")}</button>
     <button class="choice" type="button" disabled={saving} onclick={() => toggle()}>
       {t(locale, "bank.toggle")}

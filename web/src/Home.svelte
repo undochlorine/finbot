@@ -13,12 +13,14 @@
     totals,
     onCreate,
     onOpen,
+    onTransfer,
   }: {
     locale: Locale;
     banks: Bank[];
     totals: Total[];
     onCreate: () => void;
     onOpen: (id: number) => void;
+    onTransfer: () => void;
   } = $props();
 
   const grouped = $derived(displayTotals(totals));
@@ -36,6 +38,7 @@
     </ul>
   </section>
   <button class="create" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
+  <button class="create" type="button" onclick={onTransfer}>{t(locale, "bank.transfer")}</button>
   <div class="cards">
     {#each banks as bank (bank.id)}
       <BankCard {bank} {locale} onOpen={() => onOpen(bank.id)} />

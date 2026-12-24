@@ -10,11 +10,13 @@
     banks,
     onCreate,
     onOpen,
+    onTransfer,
   }: {
     locale: Locale;
     banks: Bank[];
     onCreate: () => void;
     onOpen: (id: number) => void;
+    onTransfer: () => void;
   } = $props();
 </script>
 
@@ -22,6 +24,7 @@
   <EmptyBanks {locale} {onCreate} />
 {:else}
   <button class="create" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
+  <button class="create" type="button" onclick={onTransfer}>{t(locale, "bank.transfer")}</button>
   <div class="cards">
     {#each banks as bank (bank.id)}
       <BankCard {bank} {locale} onOpen={() => onOpen(bank.id)} />

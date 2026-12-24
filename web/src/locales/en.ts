@@ -54,6 +54,27 @@ export const en = {
   "bank.spent": "Spent {amount} from \"{name}\". Balance is {balance}.",
   "bank.set_to": "Set \"{name}\" to {balance}.",
   "bank.done": "Done",
+  "bank.transfer": "Transfer",
+  "transfer.ask_from": "Transfer from which bank?",
+  "transfer.ask_source": "Which currency should I transfer from \"{name}\"?",
+  "transfer.ask_to": "Transfer from \"{from}\" to which bank?",
+  "transfer.ask_dest": "Which currency should \"{name}\" receive?",
+  "transfer.ask_amount": "How much should I transfer from \"{from}\" to \"{to}\" ({unit})?",
+  "transfer.confirm":
+    "A transfer of {amount} from \"{from}\" to \"{to}\" will be {dest}, based on an exchange rate of 1:{rate}. Confirm?",
+  "transfer.confirm_convert":
+    "Converting {amount} in \"{name}\" will add {dest}, based on an exchange rate of 1:{rate}. Confirm?",
+  "transfer.different_currency": "Choose a different currency.",
+  "transfer.need_currency_or_bank": "Add a currency, or create another bank.",
+  "transfer.fx_not_done": "Okay, I didn't transfer anything.",
+  "transfer.rate_unavailable": "I could not get an exchange rate. Nothing was moved.",
+  "transfer.amount_too_small": "That amount is too small to convert. Send a larger amount.",
+  "transfer.banks_changed": "Those banks changed. Nothing was moved. Start transfer again.",
+  "transfer.done": "Transferred {amount} from \"{from}\" to \"{to}\". {from}: {from_balance}. {to}: {to_balance}.",
+  "transfer.done_fx":
+    "Transferred {amount} from \"{from}\" to \"{to}\" as {dest}. {from}: {from_balance}. {to}: {to_balance}.",
+  "transfer.converted":
+    "Converted {amount} to {dest} in \"{name}\". {source}: {source_balance}. {dest_code}: {dest_balance}.",
 } as const;
 
 export type CopyKey = keyof typeof en;
