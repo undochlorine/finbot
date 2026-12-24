@@ -23,6 +23,12 @@ packages:
     interfaces:
       Cache: {}
       Notifier: {}
+  finbot/internal/inactivity:
+    interfaces:
+      Cache: {}
+      Clock: {}
+      Notifier: {}
+      Users: {}
   finbot/internal/release:
     interfaces:
       Sender: {}

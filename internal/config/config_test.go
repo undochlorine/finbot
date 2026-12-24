@@ -11,6 +11,7 @@ import (
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/adapter/telegram"
+	"finbot/internal/inactivity"
 	"finbot/internal/service"
 )
 
@@ -72,14 +73,16 @@ func TestParseConfig(t *testing.T) {
 		{
 			name: "overrides",
 			env: map[string]string{
-				"BOT_TOKEN":         "tok",
-				"LOG_LEVEL":         "DEBUG",
-				"TRIAL_DURATION":    "24h",
-				"ADMIN_TELEGRAM_ID": "12345",
-				"DEFAULT_CURRENCY":  "EUR",
-				"DATABASE_URL":      testDatabaseURL,
-				"REDIS_URL":         testRedisURL,
-				"BOT_TTL":           "30m",
+				"BOT_TOKEN":           "tok",
+				"LOG_LEVEL":           "DEBUG",
+				"TRIAL_DURATION":      "24h",
+				"ADMIN_TELEGRAM_ID":   "12345",
+				"DEFAULT_CURRENCY":    "EUR",
+				"DATABASE_URL":        testDatabaseURL,
+				"REDIS_URL":           testRedisURL,
+				"BOT_TTL":             "30m",
+				"INACTIVITY_TTL":      "48h",
+				"INACTIVITY_INTERVAL": "24h",
 			},
 			want: Config{
 				Log:   LogConfig{Level: "DEBUG"},
@@ -90,6 +93,10 @@ func TestParseConfig(t *testing.T) {
 				},
 				Redis: rediscache.Config{URL: testRedisURL},
 				FX:    defaultFX(),
+				Inactivity: inactivity.Config{
+					TTL:      "48h",
+					Interval: "24h",
+				},
 				Service: service.Config{
 					Trial:   service.TrialConfig{Duration: "24h"},
 					Default: service.DefaultConfig{Currency: "EUR"},
@@ -340,6 +347,37 @@ func TestParseConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "blank inactivity keeps defaults",
+			env: map[string]string{
+				"BOT_TOKEN":           "tok",
+				"DATABASE_URL":        testDatabaseURL,
+				"REDIS_URL":           testRedisURL,
+				"INACTIVITY_TTL":      " ",
+				"INACTIVITY_INTERVAL": "",
+			},
+			want: validCfg("tok", testDatabaseURL, testRedisURL),
+		},
+		{
+			name: "zero inactivity ttl rejected",
+			env: map[string]string{
+				"BOT_TOKEN":      "tok",
+				"DATABASE_URL":   testDatabaseURL,
+				"REDIS_URL":      testRedisURL,
+				"INACTIVITY_TTL": "0",
+			},
+			wantErr: true,
+		},
+		{
+			name: "zero inactivity interval rejected",
+			env: map[string]string{
+				"BOT_TOKEN":           "tok",
+				"DATABASE_URL":        testDatabaseURL,
+				"REDIS_URL":           testRedisURL,
+				"INACTIVITY_INTERVAL": "0",
+			},
+			wantErr: true,
+		},
+		{
 			name: "fx cache shorter than fresh rejected",
 			env: map[string]string{
 				"BOT_TOKEN":    "tok",
@@ -458,6 +496,10 @@ func validCfg(token, databaseURL, redisURL string) Config {
 		Postgres: postgres.Config{URL: databaseURL},
 		Redis:    rediscache.Config{URL: redisURL},
 		FX:       defaultFX(),
+		Inactivity: inactivity.Config{
+			TTL:      "2880h",
+			Interval: "168h",
+		},
 		Service: service.Config{
 			Trial:   service.TrialConfig{Duration: "168h"},
 			Default: service.DefaultConfig{Currency: "USD"},
@@ -480,6 +522,8 @@ func resetParseEnv(t *testing.T) {
 	t.Setenv("FX_CACHE_TTL", "")
 	t.Setenv("FX_HTTP_TIMEOUT", "")
 	t.Setenv("RELEASE_NOTE", "")
+	t.Setenv("INACTIVITY_TTL", "")
+	t.Setenv("INACTIVITY_INTERVAL", "")
 }
 
 func defaultFX() fx.Config {

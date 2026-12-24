@@ -4,8 +4,8 @@ Columns live in [`persistence.md`](persistence.md). Product order lives in [`../
 
 ## What the code does now
 
-- `User.LastActivityAt` updated on every successful interaction
-- `User.Plan` stored (e.g. `trial` / `free` now; paid plans in `4.7`)
+- `User.LastActivityAt` updated on every successful interaction. A background job in `cmd/bot` uses it for inactivity warn/delete (`INACTIVITY_TTL`, default `2880h`; job interval `INACTIVITY_INTERVAL`, default `168h`). After 75% of the TTL with no activity the job sends a Telegram warning and stores `users.inactivity_warned_at`. After a further 25% of the TTL with still no activity it deletes the user row (banks, balances, operations, automations cascade) and the Redis FSM key `fsm:<id>`. Any later activity clears `inactivity_warned_at`. Users with `plan = paid` are skipped. Until `4.7` nobody is `paid`, so every current user is in scope. 100% whitelist is not exempt.
+- `User.Plan` stored (`trial` / `free` now; `paid` is recognized by inactivity skip; paid plans are wired in `4.7`)
 - `User.TrialEndsAt` set **once** on first upsert (`now + TRIAL_DURATION`). Never refresh it on later messages
 - `User.DiscountPercent` optional (`*int`): `nil` = not whitelisted; `100` = free; `50` / `30` / custom = that % off after trial. Unused until `4.5`+
 - Config `TRIAL_DURATION` (default `168h` / 7 days) is loaded. Trial is **not** enforced
@@ -17,7 +17,6 @@ Columns live in [`persistence.md`](persistence.md). Product order lives in [`../
 
 | Topic | Step |
 | --- | --- |
-| Inactivity warn/delete; paid/100% kept longer | [`4.04`](../steps/4.04-inactivity.md) |
 | Enforce trial + limited free tier | [`4.05`](../steps/4.05-trial.md) |
 | Payment strategy (provider TBD with the user) | [`4.06`](../steps/4.06-payment-strategy.md) |
 | Wire `Plan` / paid-through to that strategy | [`4.07`](../steps/4.07-billing.md) |

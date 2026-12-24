@@ -171,4 +171,6 @@ For a different one, send its code, for example UAH.`,
 	AutomationRanFmt:              `💸 Ran "%s".`,
 	AutomationRunCancelled:        "Okay, I didn't run anything.",
 	AutomationOutOfDate:           "This automation is out of date. Reset it or delete it.",
+	InactivityWarning: "You have been inactive. If you do not use Finbot, " +
+		"your data will be deleted. Send any command to keep it.",
 }

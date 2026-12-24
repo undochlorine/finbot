@@ -17,6 +17,7 @@ import (
 	"finbot/internal/adapter/telegram"
 	"finbot/internal/config"
 	"finbot/internal/domain"
+	"finbot/internal/inactivity"
 	"finbot/internal/release"
 	"finbot/internal/service"
 )
@@ -96,6 +97,16 @@ func run(ctx context.Context) error {
 		b.SetAdmin(domain.UserID(cfg.Admin.ID), b)
 	}
 	go release.Broadcast(ctx, users, b, cfg.Release.Note)
+
+	ttl, err := cfg.Inactivity.Parsed()
+	if err != nil {
+		return fmt.Errorf("inactivity ttl: %w", err)
+	}
+	every, err := cfg.Inactivity.ParsedInterval()
+	if err != nil {
+		return fmt.Errorf("inactivity interval: %w", err)
+	}
+	go inactivity.New(users, cache, b, clk, ttl).Start(ctx, every)
 
 	b.Start(ctx)
 	return nil

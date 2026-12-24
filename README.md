@@ -33,6 +33,8 @@ The bot keeps slash commands and results (`Added 100 to "Travelling"…`, `/bank
 | `FX_HTTP_TIMEOUT` | no | `3s` | Timeout of one exchange-rate fetch (Go duration). Must be `> 0` |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn`, or `error` |
 | `TRIAL_DURATION` | no | `168h` (7 days) | Frozen on first signup as `trial_ends_at`. `0` means no trial. Negative values are rejected. Not enforced until stage 2 |
+| `INACTIVITY_TTL` | no | `2880h` (120 days / 4 months) | Inactivity window. Warn at 75% of this duration; delete remaining data after the last 25% if still inactive. Must be `> 0` |
+| `INACTIVITY_INTERVAL` | no | `168h` (7 days) | How often the inactivity job runs. Must be `> 0` |
 | `ADMIN_TELEGRAM_ID` | no | unset | Numeric Telegram user id that receives `/feedback`. Empty or `0` makes `/feedback` reply that it is unavailable. Negative and non-numeric values fail startup. |
 | `DEFAULT_CURRENCY` | no | `USD` | Accepted and ignored. Kept so existing process configs still start. A bank's first balance comes from `/newbank`. Later balances come from `/add` and `/set`. Empty or missing still parses as `USD`. |
 | `ENVFILE` | no | unset | If set, load that dotenv file first. Process environment still wins. Railway does not set this. |
@@ -40,7 +42,7 @@ The bot keeps slash commands and results (`Added 100 to "Travelling"…`, `/bank
 
 Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`. Compose reads `.env` for `${BOT_TOKEN}` interpolation; the bot container gets in-network `DATABASE_URL` / `REDIS_URL` from `docker-compose.yml`, not the host URLs in `.env`.
 
-Each TTL belongs to one kind of data. `BOT_TTL` is only the conversation FSM. Exchange rates use `FX_FRESH_TTL` (how long a cached table is reused, default `1h`), `FX_CACHE_TTL` (how long Redis keeps the last good table, default `24h`), and `FX_HTTP_TIMEOUT` (one fetch attempt, default `3s`). Leave a variable unset or blank to keep its default.
+Each TTL belongs to one kind of data. `BOT_TTL` is only the conversation FSM. Exchange rates use `FX_FRESH_TTL` (how long a cached table is reused, default `1h`), `FX_CACHE_TTL` (how long Redis keeps the last good table, default `24h`), and `FX_HTTP_TIMEOUT` (one fetch attempt, default `3s`). `INACTIVITY_TTL` is the inactivity window (default `2880h`); `INACTIVITY_INTERVAL` is how often that job runs (default `168h`). Leave a variable unset or blank to keep its default.
 
 ## Run locally
 
@@ -66,7 +68,7 @@ From the repo root:
 cp .env.example .env
 ```
 
-Set `BOT_TOKEN` in `.env` to the **dev** token from BotFather. Set `ADMIN_TELEGRAM_ID` to your numeric Telegram user id if you want `/feedback` forwarded to you; leave it empty to keep `/feedback` unavailable. Optional: `LOG_LEVEL`, `TRIAL_DURATION`, `DEFAULT_CURRENCY`, `BOT_TTL`, `FX_FRESH_TTL`, `FX_CACHE_TTL`, `FX_HTTP_TIMEOUT`, `RELEASE_NOTE`. Host URLs in `.env` (`DATABASE_URL`, `REDIS_URL`) are for `ENVFILE=.env go run ./cmd/bot` against published Compose ports. `make up` always points the bot container at the `postgres` and `redis` services.
+Set `BOT_TOKEN` in `.env` to the **dev** token from BotFather. Set `ADMIN_TELEGRAM_ID` to your numeric Telegram user id if you want `/feedback` forwarded to you; leave it empty to keep `/feedback` unavailable. Optional: `LOG_LEVEL`, `TRIAL_DURATION`, `DEFAULT_CURRENCY`, `BOT_TTL`, `FX_FRESH_TTL`, `FX_CACHE_TTL`, `FX_HTTP_TIMEOUT`, `INACTIVITY_TTL`, `INACTIVITY_INTERVAL`, `RELEASE_NOTE`. Host URLs in `.env` (`DATABASE_URL`, `REDIS_URL`) are for `ENVFILE=.env go run ./cmd/bot` against published Compose ports. `make up` always points the bot container at the `postgres` and `redis` services.
 
 ### 3. Start Postgres, Redis, and the bot
 
@@ -206,6 +208,8 @@ Set these on the Railway worker. The app uses **private** plugin URLs, not the p
 | `LOG_LEVEL` | no | `info` in production |
 | `ADMIN_TELEGRAM_ID` | no | Numeric Telegram user id for `/feedback` |
 | `TRIAL_DURATION` | no | Default `168h`. Not enforced until later |
+| `INACTIVITY_TTL` | no | Default `2880h`. Warn at 75%, delete after the remaining 25%. Must be `> 0` |
+| `INACTIVITY_INTERVAL` | no | Default `168h`. How often the inactivity job runs. Must be `> 0` |
 | `DEFAULT_CURRENCY` | no | Accepted and ignored. Unset parses as `USD`. It does not choose a bank's currency. |
 | `RELEASE_NOTE` | no | Empty sends `internal/release/note.md` once per distinct file text. `ignore` or `off` skips it. |
 
@@ -225,7 +229,7 @@ The project **Logs** sidebar mixes every service. `checkpoint starting` / `check
 
 ### Postgres and Redis access
 
-Banks, users, and operations live in Postgres until you delete them (or until step `4.4` inactivity). There is **no row TTL** and no Redis cache of balances. Redis holds the conversation FSM (sliding TTL from `BOT_TTL`, default `1h`) and, when a quote is requested, the last good exchange-rate table (key suffix `fx:usd`, TTL from `FX_CACHE_TTL`, default `24h`).
+Banks, users, and operations live in Postgres until you delete them. After `INACTIVITY_TTL` (default `2880h`) with no activity, a job warns at 75% of that window and deletes the user row, banks, operations, automations, and the Redis FSM key after the remaining 25%. Users with plan `paid` are skipped. The job runs every `INACTIVITY_INTERVAL` (default `168h`). There is **no row TTL** and no Redis cache of balances. Redis holds the conversation FSM (sliding TTL from `BOT_TTL`, default `1h`) and, when a quote is requested, the last good exchange-rate table (key suffix `fx:usd`, TTL from `FX_CACHE_TTL`, default `24h`).
 
 1. **Browser:** Railway Postgres data tab / query UI and Redis UI.
 2. **Local client:** enable the plugin TCP proxy (public URL + TLS + password). Connect with TablePlus / `psql` / Redis Insight / `redis-cli`. Do not open Postgres or Redis to `0.0.0.0` without TLS and a password. Do not tunnel through the bot process.

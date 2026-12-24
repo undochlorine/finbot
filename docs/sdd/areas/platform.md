@@ -10,6 +10,8 @@ Human run/CI checklist is canonical in [`README.md`](../../../README.md). This f
 | `DATABASE_URL` | yes | — | Postgres URL. Local Compose: `postgres://finbot:finbot@127.0.0.1:5432/finbot?sslmode=disable`. Missing or non-postgres URL fails startup |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn`, or `error`. Invalid values fail startup |
 | `TRIAL_DURATION` | no | `168h` (7 days) | Frozen on first signup as `trial_ends_at`. `0` means no trial. Negative rejected. Not enforced until `4.5` |
+| `INACTIVITY_TTL` | no | `2880h` (120 days) | Inactivity window. Warn at 75%; delete after the remaining 25% if still inactive. Must be `> 0` |
+| `INACTIVITY_INTERVAL` | no | `168h` (7 days) | How often the in-process inactivity job runs. Must be `> 0` |
 | `ADMIN_TELEGRAM_ID` | no | unset | Numeric Telegram user id that receives `/feedback`. Empty or `0` makes `/feedback` unavailable. Negative and non-numeric fail startup |
 | `DEFAULT_CURRENCY` | no | `USD` | Accepted and ignored. Empty or missing still parses as `USD`. A bank's first balance comes from `/newbank`. Later balances come from `/add` and `/set`. |
 | `POSTGRES_TEST_URL` | no | Compose `finbot_test` URL in tests | Adapter integration tests. Unreachable Postgres **fails** (does not skip) |
@@ -23,7 +25,7 @@ Human run/CI checklist is canonical in [`README.md`](../../../README.md). This f
 
 Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`.
 
-Operator-tunable durations and limits are env vars with `envDefault` on the struct. One variable per entity: `BOT_TTL` is only the FSM. Exchange rates use `FX_FRESH_TTL`, `FX_CACHE_TTL`, and `FX_HTTP_TIMEOUT`. Blank or unset keeps the default. Pool sizes and statement timeouts stay code constants.
+Operator-tunable durations and limits are env vars with `envDefault` on the struct. One variable per entity: `BOT_TTL` is only the FSM. Exchange rates use `FX_FRESH_TTL`, `FX_CACHE_TTL`, and `FX_HTTP_TIMEOUT`. Inactivity uses `INACTIVITY_TTL` and `INACTIVITY_INTERVAL`. Blank or unset keeps the default. Pool sizes and statement timeouts stay code constants.
 
 ## Docker
 
@@ -35,7 +37,7 @@ Local Compose: [`docker-compose.yml`](../../../docker-compose.yml) — `postgres
 
 Production is live on Railway Hobby: one **worker** (not a web service), replica **1**, sleep off, no public domain. [`railway.toml`](../../../railway.toml) is the in-repo contract (Docker builder, image `ENTRYPOINT`, restart on failure, stop-then-start). Railway Config as Code may be ignored for new services; set the dashboard equivalents. Hosted `DATABASE_URL` should use TLS (`sslmode=require` or the vendor URL). App uses **private** plugin URLs. Two long-poll processes on the same bot token fight. Railway GitHub auto-deploy must stay **off**; Actions is the only deployer, and **deploy is manual** (`workflow_dispatch` + Deploy checkbox, `master`/`main` only, still `needs: common`). Distroless image has no shell — use deployment logs, not Railway Console.
 
-Postgres is the system of record for users, banks, and operations. Rows have **no TTL**; pool `ConnMaxLifetime` / statement timeouts are connection limits, not data expiry. Inactivity delete is `4.4`. Redis FSM is expendable (`BOT_TTL`, default `1h`).
+Postgres is the system of record for users, banks, and operations. Rows have **no TTL**; pool `ConnMaxLifetime` / statement timeouts are connection limits, not data expiry. An in-process job (`internal/inactivity`) warns and then deletes inactive users; see [`billing.md`](billing.md). Redis FSM is expendable (`BOT_TTL`, default `1h`).
 
 ## CI
 

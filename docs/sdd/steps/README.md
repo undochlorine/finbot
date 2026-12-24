@@ -11,7 +11,7 @@ Monetization sequence (do not skip `4.6`):
 
 Postgres is split so one session cannot swallow the cutover: `4.1.1` foundation → `4.1.2` adapter → `4.1.3` cutover. Design: [`docs/superpowers/specs/2026-09-09-postgresql-migration-design.md`](../../superpowers/specs/2026-09-09-postgresql-migration-design.md). Redis is split the same way: `4.2.1` foundation+adapter → `4.2.2` cutover. Design: [`docs/superpowers/specs/2026-09-09-redis-cache-design.md`](../../superpowers/specs/2026-09-09-redis-cache-design.md). Hosting is split: `4.3.1` packaging → `4.3.2` provision. Design: [`docs/superpowers/specs/2026-09-09-hosting-design.md`](../../superpowers/specs/2026-09-09-hosting-design.md). Product after money: `4.10`–`4.22`. Multi-currency is split: `4.13.1` model → `4.13.2` display → `4.13.3` picker, then `4.14.1` FX cache → `4.14.2` several balances per bank → `4.14.3` converted `/transfer`. Rules: [`requirements.md`](../requirements.md) (Currencies and FX). Automations are split: `4.22.1` model → `4.22.2` manage → `4.22.3` run add/spend → `4.22.4` fill-to-cap. Rules: [`requirements.md`](../requirements.md) (Automations).
 
-Pickup: `Follow AGENTS.md. Let's move to step 4.4` — then only the files that row lists.
+Pickup: `Follow AGENTS.md. Let's move to step 4.5` — then only the files that row lists.
 
 | Id | Status | File |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Pickup: `Follow AGENTS.md. Let's move to step 4.4` — then only the files that 
 | 4.3 | `done` | [Cheap hosting umbrella](4.03-hosting.md) |
 | 4.3.1 | `done` | [Hosting packaging](4.03.1-hosting-packaging.md) |
 | 4.3.2 | `done` | [Hosting provision](4.03.2-hosting-provision.md) |
-| 4.4 | `todo` | [Inactivity notify and delete](4.04-inactivity.md) |
+| 4.4 | `done` | [Inactivity notify and delete](4.04-inactivity.md) |
 | 4.5 | `todo` | [Trial period (enforce)](4.05-trial.md) |
 | 4.6 | `todo` | [Payment strategy](4.06-payment-strategy.md) |
 | 4.7 | `todo` | [Billing implementation](4.07-billing.md) |
