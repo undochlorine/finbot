@@ -42,6 +42,10 @@ func TestHelpListsMVPCommands(t *testing.T) {
 		{"/banks", CmdDescBanks},
 		{"/total", CmdDescTotal},
 		{"/all", CmdDescAll},
+		{"/newautomation", CmdDescNewAutomation},
+		{"/resetautomation", CmdDescResetAutomation},
+		{"/deleteautomation", CmdDescDeleteAutomation},
+		{"/automations", CmdDescAutomations},
 		{"/cancel", CmdDescCancel},
 		{"/feedback", CmdDescFeedback},
 	}
@@ -210,6 +214,14 @@ func TestQuietCopyHasNoEmoji(t *testing.T) {
 		{name: "cmd desc banks", got: CmdDescBanks},
 		{name: "cmd desc total", got: CmdDescTotal},
 		{name: "cmd desc all", got: CmdDescAll},
+		{name: "cmd desc newautomation", got: CmdDescNewAutomation},
+		{name: "cmd desc resetautomation", got: CmdDescResetAutomation},
+		{name: "cmd desc deleteautomation", got: CmdDescDeleteAutomation},
+		{name: "cmd desc automations", got: CmdDescAutomations},
+		{name: "new automation ask name", got: NewAutomationAskName},
+		{name: "automation not applied", got: AutomationNotApplied},
+		{name: "need automation step", got: NeedAutomationStep},
+		{name: "ask automation", got: AskAutomation},
 		{name: "cmd desc cancel", got: CmdDescCancel},
 		{name: "cmd desc feedback", got: CmdDescFeedback},
 		{name: "new bank ask name", got: NewBankAskName},
@@ -427,7 +439,8 @@ func TestCatalogsCompleteAndDistinct(t *testing.T) {
 		for _, cmd := range []string{
 			"/start", "/help", "/language", "/newbank", "/add", "/spend", "/set",
 			"/delete", "/bank", "/toggle", "/rename", "/transfer", "/banks",
-			"/total", "/all", "/cancel", "/feedback",
+			"/total", "/all", "/newautomation", "/resetautomation", "/deleteautomation",
+			"/automations", "/cancel", "/feedback",
 		} {
 			if !strings.Contains(c.Help, cmd) {
 				t.Errorf("%s help missing %s", locale, cmd)

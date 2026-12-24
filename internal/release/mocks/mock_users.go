@@ -18,10 +18,19 @@ func NewMockUsers(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockUsers {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockUsers{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -74,7 +83,7 @@ type MockUsers_ClaimRelease_Call struct {
 //   - ctx context.Context
 //   - bodySHA string
 //   - at time.Time
-func (_e *MockUsers_Expecter) ClaimRelease(ctx interface{}, bodySHA interface{}, at interface{}) *MockUsers_ClaimRelease_Call {
+func (_e *MockUsers_Expecter) ClaimRelease(ctx any, bodySHA any, at any) *MockUsers_ClaimRelease_Call {
 	return &MockUsers_ClaimRelease_Call{Call: _e.mock.On("ClaimRelease", ctx, bodySHA, at)}
 }
 
@@ -146,7 +155,7 @@ type MockUsers_ReleaseRecipients_Call struct {
 
 // ReleaseRecipients is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockUsers_Expecter) ReleaseRecipients(ctx interface{}) *MockUsers_ReleaseRecipients_Call {
+func (_e *MockUsers_Expecter) ReleaseRecipients(ctx any) *MockUsers_ReleaseRecipients_Call {
 	return &MockUsers_ReleaseRecipients_Call{Call: _e.mock.On("ReleaseRecipients", ctx)}
 }
 

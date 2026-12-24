@@ -77,6 +77,10 @@ func collapseKey(job pendingJob) (string, bool) {
 		return "newbank:" + name, true
 	case cmd == domain.CommandDelete && payload != "":
 		return "delete:" + name, true
+	case cmd == domain.CommandNewAutomation && payload != "":
+		return "newautomation:" + name, true
+	case cmd == domain.CommandDeleteAutomation && payload != "":
+		return "deleteautomation:" + name, true
 	default:
 		return "", false
 	}
@@ -88,6 +92,8 @@ func isIdempotent(cmd, payload string) bool {
 		return true
 	case domain.CommandBank:
 		return payload != ""
+	case domain.CommandAutomations:
+		return true
 	default:
 		return false
 	}
@@ -97,7 +103,8 @@ func isEmptyWizardCmd(cmd string) bool {
 	switch cmd {
 	case domain.CommandNewBank, domain.CommandAdd, domain.CommandSpend, domain.CommandSet,
 		domain.CommandDelete, domain.CommandToggle, domain.CommandBank, domain.CommandRename,
-		domain.CommandTransfer, commandFeedback, commandCancel, commandLanguage:
+		domain.CommandTransfer, domain.CommandNewAutomation, domain.CommandResetAutomation,
+		domain.CommandDeleteAutomation, commandFeedback, commandCancel, commandLanguage:
 		return true
 	default:
 		return false
@@ -117,7 +124,8 @@ func isFlowStartSlash(job pendingJob) bool {
 	switch cmd {
 	case domain.CommandNewBank, domain.CommandAdd, domain.CommandSpend, domain.CommandSet,
 		domain.CommandDelete, domain.CommandToggle, domain.CommandBank, domain.CommandRename,
-		domain.CommandTransfer, commandFeedback, commandLanguage:
+		domain.CommandTransfer, domain.CommandNewAutomation, domain.CommandResetAutomation,
+		domain.CommandDeleteAutomation, commandFeedback, commandLanguage:
 		return true
 	default:
 		return false

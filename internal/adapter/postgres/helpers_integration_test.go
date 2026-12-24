@@ -23,6 +23,7 @@ func resetDB(t *testing.T, db *sql.DB) {
 func testService(db *sql.DB, currency string) *service.Service {
 	return service.New(
 		NewBankRepository(db),
+		NewAutomationRepository(db),
 		NewUserRepository(db),
 		NewOperationRepository(db),
 		NewTransactor(db),

@@ -164,6 +164,12 @@ func expectFSMSet(t *testing.T, cache *mocks.MockCache, _ context.Context, key s
 			if got.SourceCents != want.SourceCents || got.DestCents != want.DestCents {
 				return false
 			}
+			if got.AutomationID != want.AutomationID || got.Kind != want.Kind {
+				return false
+			}
+			if want.Steps != nil && !equalDraftSteps(got.Steps, want.Steps) {
+				return false
+			}
 			if want.PromptID != 0 && got.PromptID != want.PromptID {
 				return false
 			}
@@ -173,6 +179,18 @@ func expectFSMSet(t *testing.T, cache *mocks.MockCache, _ context.Context, key s
 			return true
 		}), time.Hour).
 		Return(nil)
+}
+
+func equalDraftSteps(a, b []fsmDraftStep) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func equalInts(a, b []int) bool {

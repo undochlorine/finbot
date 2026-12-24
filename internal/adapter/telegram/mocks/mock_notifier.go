@@ -17,10 +17,19 @@ func NewMockNotifier(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockNotifier {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockNotifier{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -64,7 +73,7 @@ type MockNotifier_Notify_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - message string
-func (_e *MockNotifier_Expecter) Notify(ctx interface{}, userID interface{}, message interface{}) *MockNotifier_Notify_Call {
+func (_e *MockNotifier_Expecter) Notify(ctx any, userID any, message any) *MockNotifier_Notify_Call {
 	return &MockNotifier_Notify_Call{Call: _e.mock.On("Notify", ctx, userID, message)}
 }
 

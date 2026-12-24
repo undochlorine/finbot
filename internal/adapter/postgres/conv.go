@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,6 +15,9 @@ import (
 func mapUnique(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if pgErr.TableName == "automations" || strings.Contains(pgErr.ConstraintName, "automations") {
+			return domain.ErrAutomationNameTaken
+		}
 		return domain.ErrBankNameTaken
 	}
 	return err

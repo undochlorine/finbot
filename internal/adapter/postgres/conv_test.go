@@ -19,6 +19,11 @@ func TestMapUnique(t *testing.T) {
 	}{
 		{name: "unique violation", err: unique, want: domain.ErrBankNameTaken},
 		{name: "wrapped unique", err: fmt.Errorf("insert: %w", unique), want: domain.ErrBankNameTaken},
+		{
+			name: "automation unique",
+			err:  &pgconn.PgError{Code: "23505", TableName: "automations"},
+			want: domain.ErrAutomationNameTaken,
+		},
 		{name: "deadlock", err: &pgconn.PgError{Code: "40P01"}},
 		{name: "plain", err: errors.New("boom")},
 		{name: "nil", err: nil},

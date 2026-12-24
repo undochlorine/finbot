@@ -17,10 +17,19 @@ func NewMockSender(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockSender {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockSender{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -64,7 +73,7 @@ type MockSender_Notify_Call struct {
 //   - ctx context.Context
 //   - userID domain.UserID
 //   - message string
-func (_e *MockSender_Expecter) Notify(ctx interface{}, userID interface{}, message interface{}) *MockSender_Notify_Call {
+func (_e *MockSender_Expecter) Notify(ctx any, userID any, message any) *MockSender_Notify_Call {
 	return &MockSender_Notify_Call{Call: _e.mock.On("Notify", ctx, userID, message)}
 }
 

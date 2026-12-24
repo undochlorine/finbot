@@ -423,6 +423,7 @@ func TestTransferFXStoresColumns(t *testing.T) {
 	}, nil).Once()
 	svc := service.New(
 		NewBankRepository(db),
+		NewAutomationRepository(db),
 		NewUserRepository(db),
 		NewOperationRepository(db),
 		NewTransactor(db),

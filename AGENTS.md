@@ -8,8 +8,8 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 
 | Field | Value |
 | --- | --- |
-| **Current step** | `4.15` (todo) |
-| **Last done** | `4.14.3` FX transfer |
+| **Current step** | `4.4` (todo) |
+| **Last done** | `4.22.4` Fill to cap |
 | **MVP target** | private-use Telegram finance bot in Go + Postgres |
 | **GitHub** | `undochlorine/finbot` exists; do not push unless asked |
 | **Go module** | `finbot` until a remote exists |
@@ -70,11 +70,16 @@ For `let's move to step X.Y` also read `docs/sdd/requirements.md` and the step f
 | 4.19 | billing, platform | `docs/sdd/steps/4.19-web-admin.md` |
 | 4.20 | telegram, platform | `docs/sdd/steps/4.20-channel.md` |
 | 4.21 | platform, service | `docs/sdd/steps/4.21-modular-binaries.md` |
+| 4.22 | telegram, persistence, service, billing | `docs/sdd/steps/4.22-automations.md` (umbrella; do not implement — start `4.22.1`) |
+| 4.22.1 | persistence, service | `docs/sdd/steps/4.22.1-automation-model.md` |
+| 4.22.2 | telegram, service | `docs/sdd/steps/4.22.2-automation-manage.md` |
+| 4.22.3 | telegram, persistence, service | `docs/sdd/steps/4.22.3-automation-run.md` |
+| 4.22.4 | telegram, persistence, service | `docs/sdd/steps/4.22.4-automation-fill.md` |
 
 Bugfix (not a numbered step): this file + `docs/sdd/requirements.md` + the area that owns the package (usually `telegram` and/or `service`). Skip `legacy/` and skip 4.x files unless the bug is a Stage 4 hook.
 
 ## Wake-up
 
-`4.15` is next. `Follow AGENTS.md. Let's move to step 4.15`.
+`4.4` is next. `Follow AGENTS.md. Let's move to step 4.4`.
 
 Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Currencies and FX). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).

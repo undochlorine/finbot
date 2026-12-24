@@ -10,7 +10,7 @@ Telegram bot that lets a user split money into named **banks** (Travelling, Gift
 
 **Stages 0–3 (done):** clean Go, per-user SQLite, full bank CRUD/ops via Telegram, then a hardened private MVP (lint, persistence, docs, feedback, chat hygiene, write-path foundations, per-user command queue, sparse emojis, `/rename`, same-currency `/transfer`). Everyone still has **full banks**. No paywall.
 
-**Stage 4 (public product):** Postgres, Redis, hosting, trial → limited free tier, payments, Telegram admin, history/tips, i18n, multi-currency, growth programs, dashboards, landing + web admin + channel, then a modular monolith (`cmd/bot`, `cmd/worker`, `cmd/web`). Extract network microservices only if load or team size requires it.
+**Stage 4 (public product):** Postgres, Redis, hosting, trial → limited free tier, payments, Telegram admin, history/tips, i18n, multi-currency, growth programs, automations, dashboards, landing + web admin + channel, then a modular monolith (`cmd/bot`, `cmd/worker`, `cmd/web`). Extract network microservices only if load or team size requires it.
 
 Step numbering: `2.x` is the Telegram MVP stage. Product “stage 2” is `4.x`.
 
@@ -45,6 +45,7 @@ flowchart TB
     i18n[4.12 language]
     fx[4.13-4.14 multi-currency and FX transfer]
     growth[4.15-4.16 referral and contributors]
+    auto[4.22 automations]
     ops[4.17 dashboards]
     web[4.18-4.20 landing web admin channel]
     split[4.21 modular binaries]
@@ -64,7 +65,8 @@ flowchart TB
 | Language | `users.locale` default `en`; `internal/text` locale-keyed with **only English**. No `/language`. | `/language` with a short list (languages chosen at that step). |
 | Currencies | `banks.currency` + `DEFAULT_CURRENCY`. UX still one currency; totals still sum. | One balance per currency inside a bank (`4.14.2`). Codes are ISO 4217 or `USDT`. `$` and `€` only for USD and EUR. Totals grouped, never converted. `/currency` from `4.13.3` is retired in `4.14.2`. |
 | Internal transfers | `/transfer` same currency, two-leg + one operation. | Same currency writes immediately and can open the destination balance (`4.14.2`). Different currencies, including two currencies in one bank, confirm a cached public FX quote (`4.14.1`, `4.14.3`). No hardcoded rate table. |
-| Free tier | `Entitlement` helper always **full**. | After trial: unpaid = one bank named `Total` (several currencies allowed), only `/add` `/spend` `/set` (+ help/start/feedback/cancel). `/newbank` etc. promote paid. Trial / paid / 100% whitelist stay full. |
+| Automations | Nothing. Repeat salary-style moves one command at a time. | Named recipes (`4.22`): create / reset / delete / list, then run add, spend, or fill-to-cap after Yes. Not a schedule. |
+| Free tier | `Entitlement` helper always **full**. | After trial: unpaid = one bank named `Total` (several currencies allowed), only `/add` `/spend` `/set` (+ help/start/feedback/cancel). `/newbank`, automation commands, etc. promote paid. Trial / paid / 100% whitelist stay full. |
 | Paid inactivity | Nothing extra (`Plan` / `LastActivityAt` already exist). | Amend `4.4`: paid and 100% whitelist kept longer (or exempt). Free/trial use the short window. Exact TTLs at that step. |
 | Referral | Parse `/start <payload>` on **first** upsert; store `referred_by`. No rewards. | Codes, rewards (extra trial / discount) after billing. |
 | Admin panel | `ADMIN_TELEGRAM_ID` (feedback + future admin). No panel. | `4.8` stays Telegram admin (whitelist, inspect). `4.19` web admin (feedback inbox, users, later dashboards). |
@@ -119,6 +121,18 @@ Specified 2026-11-08, revised 2026-11-09. Display, grouped totals, and the picke
 - **Payment strategy:** dedicated step `4.6`. Provider, prices, and checkout flow are **TBD with the user** before that step. Do not pick Stripe vs Telegram Stars vs something else now.
 - **Deployment shape:** one `cmd/bot` now. Stay a **modular monolith** through `4.21` (`cmd/bot`, `cmd/worker`, `cmd/web` sharing `internal/`) unless `4.9`/`4.17` show a need to extract network services.
 
+### Automations
+
+Specified 2026-12-23. Work is split: `4.22.1` model → `4.22.2` manage → `4.22.3` run add/spend → `4.22.4` fill-to-cap.
+
+- **What.** A named, saved list of bank operations. Creating, resetting, inspecting, or deleting an automation does not change balances. The user runs it when they choose. It is not a calendar job and not tied to salary. A monthly `Salary` split is the release-note example only.
+- **Steps.** `add`, `spend`, or `fill` (fill-to-cap). Each step names a bank, a currency, and an amount (the cap, for fill). Order is the order they were defined. Add and spend use the same amount rules as `/add` and `/spend`.
+- **Manage.** `/newautomation` asks for a name, says the listed operations are not applied yet, then collects steps until **Finish** (Finish stays on screen for the whole loop). `/resetautomation` picks an existing automation and replaces its steps from scratch; the name stays. `/deleteautomation` picks one and confirms. `/automations` answers with one row button per automation. A tap offers **See operations** and **Run**. See operations prints the recipe, for example `Travelling += $250.00` and `Unplanned fill to $500.00`.
+- **Run.** Show the recipe, then Yes/No. Yes applies every step in one transaction. No, `/cancel`, a missing bank, a spend of a missing currency, or a missing FX rate writes nothing. Add of a missing currency creates that balance. Spend of a missing currency fails the whole run, same as `/spend`.
+- **Fill to cap.** Convert every balance on that bank into the step currency, sum, and add only the shortfall in the step currency. Already at or above the cap → add nothing and do not reduce. `/all` and `/total` still never convert.
+- **Names.** Unique per user, case-insensitive, same idea as bank names. Store `bank_id` on a step so a rename keeps working. `/delete` of a bank stays allowed; a later run fails until the automation is reset or deleted.
+- **Free tier.** Automation commands are extra-bank commands. After `4.5`, they promote paid.
+
 ## Entitlement
 
 Access after Stage 3 is decided in this order:
@@ -127,7 +141,7 @@ Access after Stage 3 is decided in this order:
 2. **Whitelist 100%** (`DiscountPercent == 100`) → full access, free, no time limit
 3. **Paid** (active plan from `4.7`) → full access
 4. **Whitelist 1–99%** → after trial, limited free tier until they pay the discounted price from `4.6` / `4.7`; then full access
-5. **No whitelist, trial over, not paid** → **limited free tier** (not a hard block): one bank named `Total`; only `/add` `/spend` `/set` plus `/start` `/help` `/feedback` `/cancel`. Commands that need extra banks (`/newbank`, `/delete`, `/toggle`, `/rename`, `/transfer`, …) promote paid features.
+5. **No whitelist, trial over, not paid** → **limited free tier** (not a hard block): one bank named `Total`; only `/add` `/spend` `/set` plus `/start` `/help` `/feedback` `/cancel`. Commands that need extra banks (`/newbank`, `/delete`, `/toggle`, `/rename`, `/transfer`, `/newautomation`, `/resetautomation`, `/deleteautomation`, `/automations`, …) promote paid features.
 
 Today the helper always returns full access. See [`areas/billing.md`](areas/billing.md). Owner must whitelist themselves at 100% before enabling `4.5`.
 

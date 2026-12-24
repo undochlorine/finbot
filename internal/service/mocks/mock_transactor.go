@@ -16,10 +16,19 @@ func NewMockTransactor(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockTransactor {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockTransactor{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -62,7 +71,7 @@ type MockTransactor_InTx_Call struct {
 // InTx is a helper method to define mock.On call
 //   - ctx context.Context
 //   - fn func(ctx context.Context) error
-func (_e *MockTransactor_Expecter) InTx(ctx interface{}, fn interface{}) *MockTransactor_InTx_Call {
+func (_e *MockTransactor_Expecter) InTx(ctx any, fn any) *MockTransactor_InTx_Call {
 	return &MockTransactor_InTx_Call{Call: _e.mock.On("InTx", ctx, fn)}
 }
 

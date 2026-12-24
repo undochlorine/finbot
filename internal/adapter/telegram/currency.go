@@ -128,6 +128,8 @@ func (h *Bot) handleCCYCallback(ctx context.Context, b *bot.Bot, update *models.
 		h.applyCurrencyCode(ctx, b, chatID, userID, st, code, true)
 	case domain.CommandAdd, domain.CommandSpend, domain.CommandSet:
 		h.chooseMoneyCurrency(ctx, b, chatID, userID, st, code)
+	case domain.CommandNewAutomation, domain.CommandResetAutomation:
+		h.chooseAutomationCurrency(ctx, b, chatID, userID, st, code)
 	case domain.CommandTransfer:
 		if st.Step == stepToCurrency {
 			h.chooseDestCurrency(ctx, b, chatID, userID, st, code)

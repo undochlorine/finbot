@@ -24,6 +24,10 @@ var ru = Catalog{
 /banks - список всех банков
 /total - сумма банков, входящих в итог
 /all - список банков и итог
+/newautomation - создать автоматизацию
+/resetautomation - заменить операции автоматизации
+/deleteautomation - удалить автоматизацию
+/automations - список автоматизаций
 /cancel - отменить текущий шаг
 /feedback - отправить отзыв администратору
 
@@ -67,11 +71,13 @@ var ru = Catalog{
 	UnknownBankFmt:             `Я не знаю банк с названием «%s». Отправьте /banks, чтобы увидеть список.`,
 	AskAddCurrencyFmt:          "Какую валюту добавить в «%s»?\nДля другой отправьте её код, например UAH.",
 	AskSpendCurrencyFmt:        `Какую валюту списать из «%s»?`,
+	AskFillCurrencyFmt:         "В какой валюте лимит для «%s»?\nДля другой отправьте её код, например UAH.",
 	AskSetCurrencyFmt:          "Какую валюту установить в «%s»?\nДля другой отправьте её код, например UAH.",
 	AskTransferCurrencyFmt:     `Какую валюту перевести из «%s»?`,
 	CurrencyNotInBankFmt:       `В «%s» нет %s.`,
 	AskAddAmountFmt:            `Сколько добавить в «%s» (%s)?`,
 	AskSpendAmountFmt:          `Сколько списать из «%s» (%s)?`,
+	AskFillAmountFmt:           `До какой суммы пополнить «%s» (%s)?`,
 	AskSetAmountFmt:            `Какой баланс установить для «%s» (%s)?`,
 	AddedFmt:                   `💸 Добавлено %s в «%s». Баланс: %s.`,
 	SpentFmt:                   `💸 Списано %s из «%s». Баланс: %s.`,
@@ -104,4 +110,38 @@ var ru = Catalog{
 	LanguageNameRU:             "русский",
 	LanguageNameUK:             "украинский",
 	LanguageNameMD:             "молдавский",
+
+	NewAutomationAskName: "Как назвать эту автоматизацию?",
+	InvalidAutomationName: "Название автоматизации не может быть пустым. " +
+		"Отправьте /newautomation, чтобы попробовать снова.",
+	NoAutomations:             "У вас пока нет автоматизаций. Создайте одну командой /newautomation.",
+	AskAutomation:             "Какая автоматизация?",
+	AutomationNotApplied:      "Операции, которые вы укажете дальше, пока не применяются к банкам.",
+	NeedAutomationStep:        "Добавьте хотя бы одну операцию, затем нажмите Готово.",
+	AutomationAdd:             "Добавить",
+	AutomationSpend:           "Списать",
+	AutomationFill:            "Пополнить до",
+	AutomationFinish:          "Готово",
+	AutomationDeleteCancelled: "Хорошо, ничего не удалено.",
+	AutomationMissingBank:     "банк отсутствует",
+	AutomationNameTakenFmt:    `У вас уже есть автоматизация с названием «%s». Выберите другое имя.`,
+	UnknownAutomationFmt: "Я не знаю автоматизацию с названием «%s». " +
+		"Отправьте /automations, чтобы увидеть список.",
+	AskDeleteAutomationConfirmFmt: `Удалить автоматизацию «%s»? Банки останутся.`,
+	AutomationDeletedFmt:          `🗑️ Автоматизация «%s» удалена.`,
+	AutomationCreatedFmt:          `✅ Автоматизация «%s» сохранена. Банки не изменились.`,
+	AutomationResetFmt:            `✅ Операции автоматизации «%s» заменены. Банки не изменились.`,
+	AutomationAddLineFmt:          `%s += %s`,
+	AutomationSpendLineFmt:        `%s -= %s`,
+	AutomationFillLineFmt:         `%s пополнить до %s`,
+	AutomationConfirmAddLineFmt:   `%s (%s) += %s`,
+	AutomationConfirmSpendLineFmt: `%s (%s) -= %s`,
+	AutomationConfirmFillLineFmt:  `%s (%s) пополнить до %s (+= %s)`,
+	AutomationResultLineFmt:       `%s %s -> %s`,
+	AutomationSee:                 "Показать операции",
+	AutomationRun:                 "Запустить",
+	AskRunAutomationConfirmFmt:    `Запустить «%s»?`,
+	AutomationRanFmt:              `💸 Автоматизация «%s» выполнена.`,
+	AutomationRunCancelled:        "Хорошо, я ничего не запускал.",
+	AutomationOutOfDate:           "Эта автоматизация устарела. Сбросьте её или удалите.",
 }

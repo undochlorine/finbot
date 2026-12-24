@@ -28,7 +28,10 @@ func newBankSvc(t *testing.T) (*Service, *mocks.MockBankRepository, *mocks.MockO
 	users := mocks.NewMockUserRepository(t)
 	ops := mocks.NewMockOperationRepository(t)
 	clock := mocks.NewMockClock(t)
-	return New(banks, users, ops, passthroughTx(t), clock, testCfg(168*time.Hour, "USD"), nil), banks, ops, clock, users
+	automations := mocks.NewMockAutomationRepository(t)
+	return New(
+		banks, automations, users, ops, passthroughTx(t), clock, testCfg(168*time.Hour, "USD"), nil,
+	), banks, ops, clock, users
 }
 
 func testCfg(trial time.Duration, currency string) Config {

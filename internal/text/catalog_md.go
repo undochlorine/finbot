@@ -24,6 +24,10 @@ var md = Catalog{
 /banks - аратэ тоате бэнчиле
 /total - сума бэнчилор инклусе ын тотал
 /all - енумерэ бэнчиле ши сума тоталэ
+/newautomation - креа о аутоматизаре
+/resetautomation - ынлокуи операцииле уней аутоматизэрь
+/deleteautomation - штерӂе о аутоматизаре
+/automations - аратэ аутоматизэриле
 /cancel - анулязэ пасул актив
 /feedback - тримитець фидбэк админулуй
 
@@ -68,11 +72,13 @@ var md = Catalog{
 	UnknownBankFmt:             `Ну куноск ничь-о банкэ ку нумеле "%s". Тримите команда /banks пентру а ведеа листа та.`,
 	AskAddCurrencyFmt:          "Че валютэ сэ адауг ла \"%s\"?\nПентру алта, тримите кодул, де екземплу UAH.",
 	AskSpendCurrencyFmt:        `Че валютэ сэ келтуеск дин "%s"?`,
+	AskFillCurrencyFmt:         "Ын че валютэ есте лимита пентру \"%s\"?\nПентру алта, тримите кодул, де екземплу UAH.",
 	AskSetCurrencyFmt:          "Че валютэ сэ сетэз ын \"%s\"?\nПентру алта, тримите кодул, де екземплу UAH.",
 	AskTransferCurrencyFmt:     `Че валютэ сэ трансфер дин "%s"?`,
 	CurrencyNotInBankFmt:       `"%s" ну аре %s.`,
 	AskAddAmountFmt:            `Кыт ар требуи сэ адэуг ла "%s" (%s)?`,
 	AskSpendAmountFmt:          `Кыт ар требуи сэ келтуеск дин "%s" (%s)?`,
+	AskFillAmountFmt:           `Пынэ ла че сумэ сэ комплектез "%s" (%s)?`,
 	AskSetAmountFmt:            `Ла че валоаре ар требуи сетат "%s" (%s)?`,
 	AddedFmt:                   `💸 С-а адэугат %s ла "%s". Солдул есте %s.`,
 	SpentFmt:                   `💸 С-ау келтуит %s дин "%s". Солдул есте де %s.`,
@@ -105,4 +111,38 @@ var md = Catalog{
 	LanguageNameRU:             "Russian",
 	LanguageNameUK:             "Ukrainian",
 	LanguageNameMD:             "Молдовеняскэ",
+
+	NewAutomationAskName: "Кум ар требуи сэ се нумеаскэ ачастэ аутоматизаре?",
+	InvalidAutomationName: "Нумеле аутоматизэрий ну поате фи лэсат некомплетат. " +
+		"Тримите /newautomation пентру а ынчерка дин ноу.",
+	NoAutomations:             "Ынкэ н-ай ничь-о аутоматизаре. Крееазэ уна ку команда /newautomation.",
+	AskAutomation:             "Каре аутоматизаре?",
+	AutomationNotApplied:      "Операцииле пе каре ле вей индика май департе ынкэ ну се апликэ ла бэнчь.",
+	NeedAutomationStep:        "Адаугэ чел пуцин о операцие, апой апэсаць Гата.",
+	AutomationAdd:             "Адаугэ",
+	AutomationSpend:           "Келтуе",
+	AutomationFill:            "Комплектязэ пынэ ла",
+	AutomationFinish:          "Гата",
+	AutomationDeleteCancelled: "Гине, н-ам штерс никэ",
+	AutomationMissingBank:     "банка липсеште",
+	AutomationNameTakenFmt:    `Ай дежа о аутоматизаре нумитэ "%s". Алеӂе ун алт нуме.`,
+	UnknownAutomationFmt: `Ну куноск ничь-о аутоматизаре ку нумеле "%s". ` +
+		`Тримите команда /automations пентру а ведеа листа та.`,
+	AskDeleteAutomationConfirmFmt: `Сэ штерг аутоматизаря "%s"? Бэнчиле рэмын.`,
+	AutomationDeletedFmt:          `🗑️ Ам штерс аутоматизаря "%s".`,
+	AutomationCreatedFmt:          `✅ Ам салват аутоматизаря "%s". Бэнчиле ну с-ау скимбат.`,
+	AutomationResetFmt:            `✅ Ам ынлокуит операцииле пентру "%s". Бэнчиле ну с-ау скимбат.`,
+	AutomationAddLineFmt:          `%s += %s`,
+	AutomationSpendLineFmt:        `%s -= %s`,
+	AutomationFillLineFmt:         `%s комплектаря пынэ ла %s`,
+	AutomationConfirmAddLineFmt:   `%s (%s) += %s`,
+	AutomationConfirmSpendLineFmt: `%s (%s) -= %s`,
+	AutomationConfirmFillLineFmt:  `%s (%s) комплектаря пынэ ла %s (+= %s)`,
+	AutomationResultLineFmt:       `%s %s -> %s`,
+	AutomationSee:                 "Везь операцииле",
+	AutomationRun:                 "Порнеште",
+	AskRunAutomationConfirmFmt:    `Сэ порнеск "%s"?`,
+	AutomationRanFmt:              `💸 Ам екзекутат аутоматизаря "%s".`,
+	AutomationRunCancelled:        "Гине, н-ам порнит нимик.",
+	AutomationOutOfDate:           "Ачастэ аутоматизаре ну май есте актуалэ. Ресетяз-о сау штерӂе-о.",
 }
