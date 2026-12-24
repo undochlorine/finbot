@@ -384,6 +384,40 @@ func TestParseConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "blank web public url",
+			env: map[string]string{
+				"BOT_TOKEN":      "tok",
+				"DATABASE_URL":   testDatabaseURL,
+				"REDIS_URL":      testRedisURL,
+				"WEB_PUBLIC_URL": "  ",
+			},
+			want: validCfg("tok", testDatabaseURL, testRedisURL),
+		},
+		{
+			name: "web public url origin",
+			env: map[string]string{
+				"BOT_TOKEN":      "tok",
+				"DATABASE_URL":   testDatabaseURL,
+				"REDIS_URL":      testRedisURL,
+				"WEB_PUBLIC_URL": "https://finbot-staging.up.railway.app/",
+			},
+			want: func() Config {
+				cfg := validCfg("tok", testDatabaseURL, testRedisURL)
+				cfg.Web.URL = "https://finbot-staging.up.railway.app"
+				return cfg
+			}(),
+		},
+		{
+			name: "web public url path rejected",
+			env: map[string]string{
+				"BOT_TOKEN":      "tok",
+				"DATABASE_URL":   testDatabaseURL,
+				"REDIS_URL":      testRedisURL,
+				"WEB_PUBLIC_URL": "https://finbot-staging.up.railway.app/app",
+			},
+			wantErr: true,
+		},
+		{
 			name: "fx cache shorter than fresh rejected",
 			env: map[string]string{
 				"BOT_TOKEN":    "tok",
@@ -538,6 +572,7 @@ func resetParseEnv(t *testing.T) {
 	t.Setenv("WEBAPP_AUTH_TTL", "")
 	t.Setenv("WEBAPP_IDEMPOTENCY_TTL", "")
 	t.Setenv("HTTP_ADDR", "")
+	t.Setenv("WEB_PUBLIC_URL", "")
 }
 
 func defaultFX() fx.Config {

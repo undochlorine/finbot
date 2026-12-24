@@ -234,6 +234,15 @@ func mustStore(t *testing.T, status int, body []byte) []byte {
 	return raw
 }
 
+func TestHealthReturns200(t *testing.T) {
+	h := newTestAPI(t, testDeps{})
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "ok", rec.Body.String())
+}
+
 func TestPlaceholderPage(t *testing.T) {
 	h := newTestAPI(t, testDeps{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)

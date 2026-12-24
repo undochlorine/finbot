@@ -36,6 +36,7 @@ type Config struct {
 	Inactivity inactivity.Config    `envPrefix:"INACTIVITY_"`
 	WebApp     httpapi.AuthConfig   `envPrefix:"WEBAPP_"`
 	HTTP       httpapi.ListenConfig `envPrefix:"HTTP_"`
+	Web        httpapi.PublicConfig `envPrefix:"WEB_"`
 	Service    service.Config
 }
 
@@ -79,6 +80,7 @@ func (c *Config) ValidateWithContext(ctx context.Context) error {
 		c.Inactivity.ValidateWithContext(ctx),
 		c.WebApp.ValidateWithContext(ctx),
 		c.HTTP.ValidateWithContext(ctx),
+		c.Web.ValidateWithContext(ctx),
 		c.Service.ValidateWithContext(ctx),
 	} {
 		if err != nil {
@@ -149,6 +151,7 @@ func clearEmptyOptionalEnv() error {
 		"WEBAPP_AUTH_TTL",
 		"WEBAPP_IDEMPOTENCY_TTL",
 		"HTTP_ADDR",
+		"WEB_PUBLIC_URL",
 	} {
 		if strings.TrimSpace(os.Getenv(key)) == "" {
 			if err := os.Unsetenv(key); err != nil {

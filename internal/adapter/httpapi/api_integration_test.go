@@ -33,6 +33,13 @@ const (
 	userB              = domain.UserID(99)
 )
 
+func TestHTTPHealthOK(t *testing.T) {
+	api := startAPI(t)
+	resp := api.do(t, http.MethodGet, "/health", 0, "", nil)
+	require.Equal(t, http.StatusOK, resp.Status)
+	require.Equal(t, "ok", string(resp.Body))
+}
+
 func TestHTTPUnauthenticatedIs401(t *testing.T) {
 	api := startAPI(t)
 	resp := api.do(t, http.MethodGet, "/v1/banks", 0, "", nil)

@@ -82,6 +82,7 @@ services:
       WEBAPP_AUTH_TTL: ${WEBAPP_AUTH_TTL:-24h}
       WEBAPP_IDEMPOTENCY_TTL: ${WEBAPP_IDEMPOTENCY_TTL:-24h}
       HTTP_ADDR: ":8080"
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://127.0.0.1:8080}
 
 volumes:
   finbot_postgres:

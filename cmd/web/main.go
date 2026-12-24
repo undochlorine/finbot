@@ -114,14 +114,15 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("http api: %w", err)
 	}
 
+	addr := cfg.HTTP.BindAddr(os.Getenv("PORT"))
 	srv := &http.Server{
-		Addr:              cfg.HTTP.Addr,
+		Addr:              addr,
 		Handler:           api.Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("http listen", slog.String("addr", cfg.HTTP.Addr))
+		slog.Info("http listen", slog.String("addr", addr), slog.String("public_url", cfg.Web.URL))
 		if serveErr := srv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			errCh <- serveErr
 		}
