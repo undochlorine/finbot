@@ -12,12 +12,13 @@
   import Home from "./Home.svelte";
   import MoneyOp from "./MoneyOp.svelte";
   import RenameBank from "./RenameBank.svelte";
+  import Settings from "./Settings.svelte";
   import Transfer from "./Transfer.svelte";
   import type { MoneyFlow } from "./lib/ops";
   import { getAutomations, getMe, type Automation, type Bank, type Total } from "./lib/api";
   import { t } from "./lib/i18n";
   import { loadLedger } from "./lib/ledger";
-  import { locales, type Locale } from "./lib/locale";
+  import { knownLocale, locales, type Locale } from "./lib/locale";
   import { createPlatform } from "./lib/platform";
   import { boot, chooseLocale, type Session } from "./lib/session";
 
@@ -135,7 +136,9 @@
       platform.showBackButton(() => goBack());
     } else {
       platform.hideBackButton();
-      platform.hideMainButton();
+      if (tab !== "settings") {
+        platform.hideMainButton();
+      }
     }
     if (draftDirty) {
       platform.enableClosingConfirmation();
@@ -260,6 +263,38 @@
     syncChrome();
   }
 
+  async function applyLocale(next: Locale) {
+    if (session.kind !== "ready") {
+      return;
+    }
+    const me = await reloadProfile(session.initData);
+    if (me === undefined) {
+      session = { ...session, locale: next, me: { ...session.me, locale: next } };
+      syncChrome();
+      return;
+    }
+    if (!knownLocale(me.locale)) {
+      session = { kind: "language", initData: session.initData };
+      syncChrome();
+      return;
+    }
+    session = { ...session, me, locale: me.locale };
+    lastCurrency = me.last_currency || lastCurrency;
+    syncChrome();
+  }
+
+  async function reloadProfile(initData: string) {
+    try {
+      return await getMe(initData);
+    } catch {
+      try {
+        return await getMe(initData);
+      } catch {
+        return undefined;
+      }
+    }
+  }
+
   async function pickLanguage(next: Locale) {
     if (session.kind !== "language" || saving) {
       return;
@@ -379,7 +414,7 @@
         <button class="back" type="button" onclick={() => goBack()}>{t(locale, "common.back")}</button>
       {/if}
       <h1>{title()}</h1>
-      {#if ledgerError !== ""}
+      {#if ledgerError !== "" && tab !== "settings"}
         <p class="plain error">{ledgerError}</p>
       {:else if screen.kind === "create"}
         <CreateBank
@@ -538,6 +573,15 @@
           {automations}
           onCreate={openAutomationCreate}
           onOpen={openAutomationScreen}
+        />
+      {:else if tab === "settings"}
+        <Settings
+          {locale}
+          initData={session.initData}
+          me={session.me}
+          {platform}
+          onLocale={applyLocale}
+          onDirty={setDirty}
         />
       {/if}
     </main>

@@ -11,6 +11,7 @@ Columns live in [`persistence.md`](persistence.md). Product order lives in [`../
 - Config `TRIAL_DURATION` (default `168h` / 7 days) is loaded. Trial is **not** enforced
 - `users.referred_by` nullable Telegram id; set **once** from `/start` payload (set-if-null). Self-referral ignored. No rewards until `4.15`
 - `Entitlement` helper **always returns full access**. Tests: always-allow. Paywall enforcement is [`../steps/4.05-trial.md`](../steps/4.05-trial.md)
+- Mini App Settings shows a plan line from `GET /v1/me`: trial (with `trial_ends_at`), free, or paid. Until `4.5`, the line still says full access and includes later free-tier wording. There is no price and no payment button. Checkout stays `4.6` / `4.7`
 - Do **not** add a Billing port until `4.6`–`4.7`
 
 ## Later (step files only)

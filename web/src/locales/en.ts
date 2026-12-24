@@ -115,6 +115,19 @@ export const en = {
   "automation.ask_spend_amount": "How much should I spend from \"{name}\" ({unit})?",
   "automation.ask_fill_amount": "What cap should I fill \"{name}\" to ({unit})?",
   "automation.rate_unavailable": "I could not get an exchange rate. Nothing was changed.",
+  "settings.language": "Language",
+  "settings.feedback": "Feedback",
+  "settings.help": "Help",
+  "settings.send": "Send",
+  "settings.plan_trial":
+    "Trial until {date}. Full access. Later, unpaid accounts will have a limited free tier.",
+  "settings.plan_free": "Free. Full access. Later, unpaid accounts will have a limited free tier.",
+  "settings.plan_paid": "Paid. Full access.",
+  "settings.help_body":
+    "Banks hold your money. Some banks count toward your totals; some do not. Totals are grouped by currency and never converted. Chat commands still work.",
+  "feedback.ask": "What's your feedback? Send it as a message.",
+  "feedback.thanks": "Thanks, I sent that to the admin.",
+  "feedback.unavailable": "Feedback is not available right now.",
 } as const;
 
 export type CopyKey = keyof typeof en;

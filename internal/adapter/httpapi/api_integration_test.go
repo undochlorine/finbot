@@ -16,10 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"finbot/internal/adapter/clock"
 	"finbot/internal/adapter/fx"
+	"finbot/internal/adapter/httpapi/mocks"
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/domain"
@@ -64,6 +66,30 @@ func TestHTTPLocaleGate(t *testing.T) {
 	require.Equal(t, http.StatusOK, again.Status)
 	require.NoError(t, json.Unmarshal(again.Body, &profile))
 	require.Equal(t, domain.LocaleRU, profile.Locale)
+
+	stored, err := postgres.NewUserRepository(api.db).Get(t.Context(), userA)
+	require.NoError(t, err)
+	require.Equal(t, domain.LocaleRU, stored.Locale)
+}
+
+func TestHTTPFeedbackForwardsToAdmin(t *testing.T) {
+	notify := mocks.NewMockNotifier(t)
+	notify.EXPECT().Notify(mock.Anything, domain.UserID(99), "Feedback from 42 (@u42):\n\nplease add history").Return(nil)
+	api := startAPI(t, apiStart{adminID: 99, notify: notify})
+	resp := api.do(t, http.MethodPost, "/v1/feedback", userA, "fb-1", map[string]any{
+		"body": "please add history",
+	})
+	require.Equal(t, http.StatusOK, resp.Status)
+	require.JSONEq(t, `{"status":"sent"}`, string(resp.Body))
+}
+
+func TestHTTPFeedbackUnavailableWhenAdminUnset(t *testing.T) {
+	api := startAPI(t)
+	resp := api.do(t, http.MethodPost, "/v1/feedback", userA, "fb-off", map[string]any{
+		"body": "hello",
+	})
+	require.Equal(t, http.StatusServiceUnavailable, resp.Status)
+	require.Equal(t, "feedback_unavailable", decodeCodeBytes(t, resp.Body))
 }
 
 func TestHTTPUnauthenticatedIs401(t *testing.T) {
@@ -438,8 +464,17 @@ type apiResponse struct {
 	Body   []byte
 }
 
-func startAPI(t *testing.T) *apiHarness {
+type apiStart struct {
+	adminID domain.UserID
+	notify  Notifier
+}
+
+func startAPI(t *testing.T, extra ...apiStart) *apiHarness {
 	t.Helper()
+	var opts apiStart
+	if len(extra) > 0 {
+		opts = extra[0]
+	}
 	ctx := context.Background()
 	db, err := postgres.Open(ctx, postgresURL())
 	if err != nil {
@@ -488,9 +523,11 @@ func startAPI(t *testing.T) *apiHarness {
 		Token:          testBotToken,
 		AuthTTL:        24 * time.Hour,
 		IdempotencyTTL: time.Hour,
+		AdminID:        opts.adminID,
 		Service:        svc,
 		Cache:          cache,
 		Clock:          clock.New(),
+		Notifier:       opts.notify,
 	})
 	require.NoError(t, err)
 	return &apiHarness{handler: api.Handler(), cache: cache, db: db}

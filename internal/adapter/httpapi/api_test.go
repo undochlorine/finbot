@@ -214,6 +214,7 @@ type testDeps struct {
 	cache          Cache
 	clock          Clock
 	notify         Notifier
+	adminID        domain.UserID
 	idempotencyTTL time.Duration
 }
 
@@ -235,6 +236,7 @@ func newTestAPI(t *testing.T, deps testDeps) http.Handler {
 		Token:          testBotToken,
 		AuthTTL:        24 * time.Hour,
 		IdempotencyTTL: deps.idempotencyTTL,
+		AdminID:        deps.adminID,
 		Service:        deps.svc,
 		Cache:          deps.cache,
 		Clock:          deps.clock,
@@ -311,6 +313,69 @@ func TestUnknownAPIPathIsNotFound(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+func TestPatchLocaleWritesUsersLocale(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	cache := mocks.NewMockCache(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	cache.EXPECT().Get(anyCtx, "idempotency:42:locale-1").Return(nil, false, nil)
+	cache.EXPECT().SetNX(anyCtx, "idempotency:42:locale-1", mock.Anything, 24*time.Hour).Return(true, nil)
+	svc.EXPECT().SetLocale(anyCtx, testUserID, domain.LocaleRU).Return(nil)
+	cache.EXPECT().Set(anyCtx, "idempotency:42:locale-1", mock.Anything, 24*time.Hour).Return(nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: cache})
+	req := signedRequest(t, http.MethodPatch, "/v1/me/locale", []byte(`{"locale":"ru"}`), now)
+	req.Header.Set("Idempotency-Key", "locale-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{"locale":"ru"}`, rec.Body.String())
+}
+
+func TestFeedbackForwardsToAdmin(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	cache := mocks.NewMockCache(t)
+	notify := mocks.NewMockNotifier(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	cache.EXPECT().Get(anyCtx, "idempotency:42:fb-1").Return(nil, false, nil)
+	cache.EXPECT().SetNX(anyCtx, "idempotency:42:fb-1", mock.Anything, 24*time.Hour).Return(true, nil)
+	notify.EXPECT().Notify(anyCtx, domain.UserID(99), "Feedback from 42 (@alice):\n\nplease add history").Return(nil)
+	cache.EXPECT().Set(anyCtx, "idempotency:42:fb-1", mock.Anything, 24*time.Hour).Return(nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: cache, notify: notify, adminID: 99})
+	req := signedRequest(t, http.MethodPost, "/v1/feedback", []byte(`{"body":"please add history"}`), now)
+	req.Header.Set("Idempotency-Key", "fb-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{"status":"sent"}`, rec.Body.String())
+}
+
+func TestFeedbackUnavailableWhenAdminUnset(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	cache := mocks.NewMockCache(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	cache.EXPECT().Get(anyCtx, "idempotency:42:fb-off").Return(nil, false, nil)
+	cache.EXPECT().SetNX(anyCtx, "idempotency:42:fb-off", mock.Anything, 24*time.Hour).Return(true, nil)
+	cache.EXPECT().Set(anyCtx, "idempotency:42:fb-off", mock.Anything, 24*time.Hour).Return(nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: cache})
+	req := signedRequest(t, http.MethodPost, "/v1/feedback", []byte(`{"body":"hello"}`), now)
+	req.Header.Set("Idempotency-Key", "fb-off")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	require.Equal(t, "feedback_unavailable", decodeCode(t, rec.Body))
 }
 
 func TestMeUsesProfile(t *testing.T) {

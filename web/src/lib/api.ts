@@ -114,6 +114,10 @@ export async function patchLocale(initData: string, locale: string): Promise<str
   return body.locale;
 }
 
+export async function sendFeedback(initData: string, body: string): Promise<void> {
+  await request<{ status: string }>("POST", "/v1/feedback", initData, { body }, crypto.randomUUID());
+}
+
 export async function getBanks(initData: string): Promise<Bank[]> {
   const body = await request<{ banks: Bank[] }>("GET", "/v1/banks", initData);
   return body.banks;
