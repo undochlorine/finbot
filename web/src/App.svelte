@@ -1,15 +1,20 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import AutomationDraft from "./AutomationDraft.svelte";
+  import AutomationRun from "./AutomationRun.svelte";
+  import AutomationScreen from "./AutomationScreen.svelte";
+  import Automations from "./Automations.svelte";
   import BankScreen from "./BankScreen.svelte";
   import Banks from "./Banks.svelte";
   import CreateBank from "./CreateBank.svelte";
+  import DeleteAutomation from "./DeleteAutomation.svelte";
   import DeleteBank from "./DeleteBank.svelte";
   import Home from "./Home.svelte";
   import MoneyOp from "./MoneyOp.svelte";
   import RenameBank from "./RenameBank.svelte";
   import Transfer from "./Transfer.svelte";
   import type { MoneyFlow } from "./lib/ops";
-  import { getMe, type Bank, type Total } from "./lib/api";
+  import { getAutomations, getMe, type Automation, type Bank, type Total } from "./lib/api";
   import { t } from "./lib/i18n";
   import { loadLedger } from "./lib/ledger";
   import { locales, type Locale } from "./lib/locale";
@@ -24,7 +29,12 @@
     | { kind: "rename"; id: number }
     | { kind: "delete"; id: number }
     | { kind: "money"; id: number; flow: MoneyFlow }
-    | { kind: "transfer"; fromID?: number };
+    | { kind: "transfer"; fromID?: number }
+    | { kind: "automation"; id: number }
+    | { kind: "automation-create" }
+    | { kind: "automation-reset"; id: number }
+    | { kind: "automation-delete"; id: number }
+    | { kind: "automation-run"; id: number };
 
   const platform = createPlatform();
   const tabs: Tab[] = ["home", "banks", "automations", "settings"];
@@ -36,6 +46,7 @@
   let gateError = $state("");
   let banks = $state<Bank[]>([]);
   let totals = $state<Total[]>([]);
+  let automations = $state<Automation[]>([]);
   let ledgerError = $state("");
   let ledgerReady = $state(false);
   let lastCurrency = $state("USD");
@@ -43,6 +54,9 @@
   let createForm = $state<CreateBank | undefined>();
   let moneyForm = $state<MoneyOp | undefined>();
   let transferForm = $state<Transfer | undefined>();
+  let draftForm = $state<AutomationDraft | undefined>();
+  let runForm = $state<AutomationRun | undefined>();
+  let deleteAutomationForm = $state<DeleteAutomation | undefined>();
   let transferReturn = $state<Screen>({ kind: "tabs" });
 
   const locale = $derived(session.kind === "ready" ? session.locale : "en");
@@ -53,6 +67,14 @@
     screen.kind === "delete" ||
     screen.kind === "money"
       ? banks.find((bank) => bank.id === screen.id)
+      : undefined,
+  );
+  const openAutomation = $derived(
+    screen.kind === "automation" ||
+    screen.kind === "automation-reset" ||
+    screen.kind === "automation-delete" ||
+    screen.kind === "automation-run"
+      ? automations.find((item) => item.id === screen.id)
       : undefined,
   );
 
@@ -75,6 +97,7 @@
       const next = await loadLedger(initData);
       banks = next.banks;
       totals = next.totals;
+      automations = await getAutomations(initData);
       ledgerReady = true;
     } catch {
       ledgerError = t(session.kind === "ready" ? session.locale : "en", "common.error");
@@ -157,6 +180,39 @@
       void afterWrite(transferReturn);
       return;
     }
+    if (screen.kind === "automation-create" || screen.kind === "automation-reset") {
+      if (draftForm?.back()) {
+        return;
+      }
+      if (screen.kind === "automation-reset") {
+        screen = { kind: "automation", id: screen.id };
+        draftDirty = false;
+        syncChrome();
+        return;
+      }
+      closeScreen();
+      return;
+    }
+    if (screen.kind === "automation-run") {
+      if (runForm?.back()) {
+        return;
+      }
+      void afterWrite({ kind: "automation", id: screen.id });
+      return;
+    }
+    if (screen.kind === "automation-delete") {
+      if (deleteAutomationForm?.back()) {
+        return;
+      }
+      screen = { kind: "automation", id: screen.id };
+      draftDirty = false;
+      syncChrome();
+      return;
+    }
+    if (screen.kind === "automation") {
+      closeScreen();
+      return;
+    }
     closeScreen();
   }
 
@@ -181,6 +237,18 @@
   function openTransfer(fromID?: number) {
     transferReturn = fromID === undefined ? { kind: "tabs" } : { kind: "bank", id: fromID };
     screen = { kind: "transfer", fromID };
+    platform.haptic("light");
+    syncChrome();
+  }
+
+  function openAutomationScreen(id: number) {
+    screen = { kind: "automation", id };
+    platform.haptic("light");
+    syncChrome();
+  }
+
+  function openAutomationCreate() {
+    screen = { kind: "automation-create" };
     platform.haptic("light");
     syncChrome();
   }
@@ -257,8 +325,23 @@
     if (screen.kind === "transfer") {
       return t(locale, "bank.transfer");
     }
+    if (screen.kind === "automation-create") {
+      return t(locale, "automations.create");
+    }
+    if (screen.kind === "automation-reset") {
+      return t(locale, "automation.reset");
+    }
+    if (screen.kind === "automation-delete") {
+      return t(locale, "automation.delete");
+    }
+    if (screen.kind === "automation-run") {
+      return t(locale, "automation.run");
+    }
     if (screen.kind === "bank" && openBank) {
       return openBank.name;
+    }
+    if (screen.kind === "automation" && openAutomation) {
+      return openAutomation.name;
     }
     return t(locale, `tab.${tab}`);
   }
@@ -379,6 +462,59 @@
           {platform}
           onDeleted={() => afterWrite()}
         />
+      {:else if screen.kind === "automation" && openAutomation}
+        <AutomationScreen
+          {locale}
+          automation={openAutomation}
+          {banks}
+          onRun={() => {
+            screen = { kind: "automation-run", id: openAutomation.id };
+            syncChrome();
+          }}
+          onReset={() => {
+            screen = { kind: "automation-reset", id: openAutomation.id };
+            syncChrome();
+          }}
+          onDelete={() => {
+            screen = { kind: "automation-delete", id: openAutomation.id };
+            syncChrome();
+          }}
+        />
+      {:else if screen.kind === "automation-create" || (screen.kind === "automation-reset" && openAutomation)}
+        <AutomationDraft
+          bind:this={draftForm}
+          {locale}
+          initData={session.initData}
+          {banks}
+          {automations}
+          {lastCurrency}
+          mode={screen.kind === "automation-reset" ? "reset" : "create"}
+          automation={screen.kind === "automation-reset" ? openAutomation : undefined}
+          {platform}
+          onDone={() => afterWrite()}
+          onCreateBank={openCreate}
+          onDirty={setDirty}
+        />
+      {:else if screen.kind === "automation-run" && openAutomation}
+        <AutomationRun
+          bind:this={runForm}
+          {locale}
+          initData={session.initData}
+          automation={openAutomation}
+          {banks}
+          {platform}
+          onDone={() => afterWrite({ kind: "automation", id: openAutomation.id })}
+          onDirty={setDirty}
+        />
+      {:else if screen.kind === "automation-delete" && openAutomation}
+        <DeleteAutomation
+          bind:this={deleteAutomationForm}
+          {locale}
+          initData={session.initData}
+          automation={openAutomation}
+          {platform}
+          onDeleted={() => afterWrite()}
+        />
       {:else if ledgerReady && tab === "home"}
         <Home
           {locale}
@@ -395,6 +531,13 @@
           onCreate={openCreate}
           onOpen={openBankScreen}
           onTransfer={() => openTransfer()}
+        />
+      {:else if ledgerReady && tab === "automations"}
+        <Automations
+          {locale}
+          {automations}
+          onCreate={openAutomationCreate}
+          onOpen={openAutomationScreen}
         />
       {/if}
     </main>

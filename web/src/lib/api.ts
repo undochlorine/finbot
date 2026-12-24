@@ -58,6 +58,53 @@ export type TransferResult = {
   to: Bank;
 };
 
+export type AutomationKind = "add" | "spend" | "fill";
+
+export type AutomationStep = {
+  position?: number;
+  kind: AutomationKind;
+  bank_id: number;
+  currency: string;
+  amount_cents: number;
+};
+
+export type Automation = {
+  id: number;
+  name: string;
+  steps: AutomationStep[];
+};
+
+export type PreviewLine = {
+  kind: AutomationKind;
+  bank_id: number;
+  bank_name: string;
+  missing_bank: boolean;
+  currency: string;
+  amount_cents: number;
+  balance_cents: number;
+  shortfall_cents?: number;
+};
+
+export type AutomationPreview = {
+  id: number;
+  name: string;
+  lines: PreviewLine[];
+};
+
+export type RunResult = {
+  kind: AutomationKind;
+  bank_name: string;
+  currency: string;
+  amount_cents: number;
+  before_cents: number;
+  after_cents: number;
+};
+
+export type AutomationRun = {
+  automation: Automation;
+  results: RunResult[];
+};
+
 export async function getMe(initData: string): Promise<Me> {
   return request<Me>("GET", "/v1/me", initData);
 }
@@ -128,6 +175,72 @@ export async function quoteTransfer(initData: string, input: TransferInput): Pro
     to_currency: input.to_currency,
     amount_cents: input.amount_cents,
   });
+}
+
+export async function getAutomations(initData: string): Promise<Automation[]> {
+  const body = await request<{ automations: Automation[] }>("GET", "/v1/automations", initData);
+  return body.automations;
+}
+
+export async function getAutomation(initData: string, id: number): Promise<Automation> {
+  return request<Automation>("GET", `/v1/automations/${id}`, initData);
+}
+
+export async function createAutomation(
+  initData: string,
+  input: { name: string; steps: AutomationStep[] },
+): Promise<Automation> {
+  return request<Automation>(
+    "POST",
+    "/v1/automations",
+    initData,
+    {
+      name: input.name,
+      steps: input.steps.map(stepPayload),
+    },
+    crypto.randomUUID(),
+  );
+}
+
+export async function resetAutomation(
+  initData: string,
+  id: number,
+  steps: AutomationStep[],
+): Promise<Automation> {
+  return request<Automation>(
+    "POST",
+    `/v1/automations/${id}/reset`,
+    initData,
+    { steps: steps.map(stepPayload) },
+    crypto.randomUUID(),
+  );
+}
+
+export async function deleteAutomation(initData: string, id: number): Promise<void> {
+  await request<void>("DELETE", `/v1/automations/${id}`, initData, undefined, crypto.randomUUID());
+}
+
+export async function previewAutomation(initData: string, id: number): Promise<AutomationPreview> {
+  return request<AutomationPreview>("POST", `/v1/automations/${id}/preview`, initData);
+}
+
+export async function runAutomation(initData: string, id: number): Promise<AutomationRun> {
+  return request<AutomationRun>(
+    "POST",
+    `/v1/automations/${id}/run`,
+    initData,
+    undefined,
+    crypto.randomUUID(),
+  );
+}
+
+function stepPayload(step: AutomationStep): AutomationStep {
+  return {
+    kind: step.kind,
+    bank_id: step.bank_id,
+    currency: step.currency,
+    amount_cents: step.amount_cents,
+  };
 }
 
 export async function transferMoney(initData: string, input: TransferInput): Promise<TransferResult> {
