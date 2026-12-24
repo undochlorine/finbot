@@ -11,6 +11,7 @@ var (
 	ErrCurrencyNotInBank     = errors.New("currency not in bank")
 	ErrUserNotFound          = errors.New("user not found")
 	ErrUnknownLocale         = errors.New("unknown locale")
+	ErrAccessDenied          = errors.New("access denied")
 	ErrInvalidCurrency       = errors.New("invalid currency")
 	ErrConvertedAmountZero   = errors.New("converted amount is zero")
 	ErrBanksChanged          = errors.New("banks changed")

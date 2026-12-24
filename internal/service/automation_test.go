@@ -130,8 +130,9 @@ func TestCreateAutomation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, autos, banks, ops, clock, _, _ := newAutomationSvc(t)
+			svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
 			if tt.setup != nil {
+				allowAccess(users, clock, userA)
 				tt.setup(autos, banks, clock)
 			}
 
@@ -152,7 +153,8 @@ func TestCreateAutomation(t *testing.T) {
 
 func TestCreateAutomationRejectsForeignBank(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, clock, _, _ := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	clock.EXPECT().Now().Return(fixedNow())
 	banks.EXPECT().GetByID(ctx, userA, int64(9)).Return(domain.Bank{}, domain.ErrBankNotFound)
 
@@ -167,7 +169,8 @@ func TestCreateAutomationRejectsForeignBank(t *testing.T) {
 func TestCreateAutomationDuplicateName(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
-	svc, autos, banks, _, clock, _, _ := newAutomationSvc(t)
+	svc, autos, banks, _, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	clock.EXPECT().Now().Return(now)
 	banks.EXPECT().GetByID(ctx, userA, int64(7)).Return(sampleBank(userA, 7, "Holiday", 0, true), nil)
 	autos.EXPECT().GetByName(ctx, userA, "salary").Return(domain.Automation{ID: 1, Name: "Salary"}, nil)
@@ -182,7 +185,8 @@ func TestCreateAutomationDuplicateName(t *testing.T) {
 func TestResetAutomationReplacesStepsAndKeepsName(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
-	svc, autos, banks, ops, clock, _, _ := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	existing := domain.Automation{
 		ID: 3, UserID: userA, Name: "Salary",
 		Steps: []domain.AutomationStep{{
@@ -214,7 +218,8 @@ func TestResetAutomationReplacesStepsAndKeepsName(t *testing.T) {
 
 func TestDeleteAutomationDoesNotMutateBanks(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, _, _, _ := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	autos.EXPECT().Delete(ctx, userA, int64(3)).Return(nil)
 
 	require.NoError(t, svc.DeleteAutomation(ctx, userA, 3))
@@ -249,6 +254,7 @@ func TestRunAutomationAddCreatesMissingUSDOnUSDTBank(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
 	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	usdt := sampleBank(userA, 7, "Holiday", 0, true)
 	usdt.Balances = []domain.Balance{{Currency: domain.CurrencyUSDT, Amount: 10000}}
 	added := usdt
@@ -287,7 +293,8 @@ func TestRunAutomationAddCreatesMissingUSDOnUSDTBank(t *testing.T) {
 
 func TestRunAutomationSpendMissingCurrencyWritesNothing(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, _, users, _ := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	usdt := sampleBank(userA, 7, "Holiday", 0, true)
 	usdt.Balances = []domain.Balance{{Currency: domain.CurrencyUSDT, Amount: 10000}}
 	automation := domain.Automation{
@@ -310,7 +317,8 @@ func TestRunAutomationSpendMissingCurrencyWritesNothing(t *testing.T) {
 
 func TestRunAutomationMissingBankWritesNothing(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, _, users, _ := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	automation := domain.Automation{
 		ID: 3, UserID: userA, Name: "Salary",
 		Steps: []domain.AutomationStep{{
@@ -333,6 +341,7 @@ func TestRunAutomationAppliesStepsInPositionOrder(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
 	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	start := sampleBank(userA, 7, "Holiday", 10000, true)
 	afterAdd := withUSD(start, 35000)
 	afterAdd.UpdatedAt = now
@@ -390,6 +399,7 @@ func TestRunAutomationSecondStepFailureDoesNotSetLastCurrency(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
 	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	holiday := sampleBank(userA, 7, "Holiday", 10000, true)
 	afterAdd := withUSD(holiday, 35000)
 	afterAdd.UpdatedAt = now
@@ -468,6 +478,7 @@ func TestRunAutomationFillAtOrAboveCapAddsNothing(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
 	svc, autos, banks, ops, clock, users, rates := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	bank := sampleBank(userA, 7, "Unplanned", 50000, true)
 	automation := fillAutomation(50000)
 
@@ -492,6 +503,7 @@ func TestRunAutomationFillAddsShortfallAndCreatesMissingCurrency(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
 	svc, autos, banks, ops, clock, users, rates := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	bank := sampleBank(userA, 7, "Unplanned", 0, true)
 	bank.Balances = []domain.Balance{{Currency: domain.CurrencyEUR, Amount: 20000}}
 	filled := bank
@@ -528,6 +540,7 @@ func TestRunAutomationFillQuotesEachForeignCurrency(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
 	svc, autos, banks, ops, clock, users, rates := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	bank := sampleBank(userA, 7, "Unplanned", 0, true)
 	bank.Balances = []domain.Balance{
 		{Currency: domain.CurrencyUSDT, Amount: 0},
@@ -567,7 +580,8 @@ func TestRunAutomationFillQuotesEachForeignCurrency(t *testing.T) {
 
 func TestRunAutomationFillQuoteErrorWritesNothing(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, _, users, rates := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, users, rates := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	bank := sampleBank(userA, 7, "Unplanned", 0, true)
 	bank.Balances = []domain.Balance{{Currency: domain.CurrencyEUR, Amount: 46300}}
 	automation := fillAutomation(50000)
@@ -588,6 +602,7 @@ func TestRunAutomationFillAfterAddUsesPostAddBalances(t *testing.T) {
 	ctx := context.Background()
 	now := fixedNow()
 	svc, autos, banks, ops, clock, users, rates := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	start := sampleBank(userA, 7, "Unplanned", 10000, true)
 	afterAdd := withUSD(start, 35000)
 	afterAdd.UpdatedAt = now
@@ -644,7 +659,8 @@ func TestRunAutomationFillAfterAddUsesPostAddBalances(t *testing.T) {
 
 func TestRunAutomationMissingAutomationWritesNothing(t *testing.T) {
 	ctx := context.Background()
-	svc, autos, banks, ops, _, users, _ := newAutomationSvc(t)
+	svc, autos, banks, ops, clock, users, _ := newAutomationSvc(t)
+	allowAccess(users, clock, userA)
 	autos.EXPECT().Get(ctx, userA, int64(3)).Return(domain.Automation{}, domain.ErrAutomationNotFound)
 
 	_, _, err := svc.Run(ctx, userA, 3)

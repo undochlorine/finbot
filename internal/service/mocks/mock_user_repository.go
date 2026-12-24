@@ -48,6 +48,72 @@ func (_m *MockUserRepository) EXPECT() *MockUserRepository_Expecter {
 	return &MockUserRepository_Expecter{mock: &_m.Mock}
 }
 
+// Get provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) Get(ctx context.Context, userID domain.UserID) (domain.User, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Get")
+	}
+
+	var r0 domain.User
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID) (domain.User, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID) domain.User); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		r0 = ret.Get(0).(domain.User)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserRepository_Get_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Get'
+type MockUserRepository_Get_Call struct {
+	*mock.Call
+}
+
+// Get is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID domain.UserID
+func (_e *MockUserRepository_Expecter) Get(ctx any, userID any) *MockUserRepository_Get_Call {
+	return &MockUserRepository_Get_Call{Call: _e.mock.On("Get", ctx, userID)}
+}
+
+func (_c *MockUserRepository_Get_Call) Run(run func(ctx context.Context, userID domain.UserID)) *MockUserRepository_Get_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_Get_Call) Return(user domain.User, err error) *MockUserRepository_Get_Call {
+	_c.Call.Return(user, err)
+	return _c
+}
+
+func (_c *MockUserRepository_Get_Call) RunAndReturn(run func(ctx context.Context, userID domain.UserID) (domain.User, error)) *MockUserRepository_Get_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LastCurrency provides a mock function for the type MockUserRepository
 func (_mock *MockUserRepository) LastCurrency(ctx context.Context, userID domain.UserID) (string, error) {
 	ret := _mock.Called(ctx, userID)

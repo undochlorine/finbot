@@ -22,6 +22,17 @@ func fixedNow() time.Time {
 	return time.Date(2026, time.September, 6, 12, 0, 0, 0, time.UTC)
 }
 
+func allowAccess(users *mocks.MockUserRepository, clock *mocks.MockClock, userID domain.UserID) {
+	users.EXPECT().Get(mock.Anything, userID).Return(domain.User{
+		TelegramID:   userID,
+		Plan:         domain.PlanTrial,
+		TrialEndsAt:  fixedNow().Add(168 * time.Hour),
+		Locale:       domain.LocaleEN,
+		LastCurrency: domain.CurrencyUSD,
+	}, nil)
+	clock.EXPECT().Now().Return(fixedNow())
+}
+
 func newBankSvc(t *testing.T) (*Service, *mocks.MockBankRepository, *mocks.MockOperationRepository, *mocks.MockClock, *mocks.MockUserRepository) {
 	t.Helper()
 	banks := mocks.NewMockBankRepository(t)

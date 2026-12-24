@@ -19,6 +19,7 @@ func TestTransferSameCurrencyDoesNotQuote(t *testing.T) {
 	from := sampleBank(userA, 1, "Holiday", 10000, true)
 	to := sampleBank(userA, 2, "Gifts", 2500, false)
 	svc, banks, ops, clock, users, rates := newFXSvc(t)
+	allowAccess(users, clock, userA)
 
 	banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 	banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
@@ -50,6 +51,7 @@ func TestTransferFX(t *testing.T) {
 
 	t.Run("two banks", func(t *testing.T) {
 		svc, banks, ops, clock, users, rates := newFXSvc(t)
+		allowAccess(users, clock, userA)
 		rates.EXPECT().Quote(ctx, domain.CurrencyUSD, "UAH").Return(domain.RateQuote{
 			From: domain.CurrencyUSD, To: "UAH", DestPerSource: rate30,
 		}, nil).Once()
@@ -81,6 +83,7 @@ func TestTransferFX(t *testing.T) {
 
 	t.Run("same bank", func(t *testing.T) {
 		svc, banks, ops, clock, users, rates := newFXSvc(t)
+		allowAccess(users, clock, userA)
 		rates.EXPECT().Quote(ctx, domain.CurrencyUSD, "PLN").Return(domain.RateQuote{
 			From: domain.CurrencyUSD, To: "PLN", DestPerSource: big.NewRat(4, 1),
 		}, nil).Once()
@@ -111,7 +114,8 @@ func TestTransferFX(t *testing.T) {
 	})
 
 	t.Run("same bank and currency", func(t *testing.T) {
-		svc, banks, _, _, _, rates := newFXSvc(t)
+		svc, banks, _, clock, users, rates := newFXSvc(t)
+		allowAccess(users, clock, userA)
 		_, _, err := svc.Transfer(ctx, userA, from.ID, from.ID, domain.CurrencyUSD, domain.CurrencyUSD, 100, 0)
 		require.ErrorIs(t, err, domain.ErrSameBank)
 		banks.AssertNotCalled(t, "UpsertBalance")
@@ -119,7 +123,8 @@ func TestTransferFX(t *testing.T) {
 	})
 
 	t.Run("provider error leaves balances", func(t *testing.T) {
-		svc, banks, ops, _, _, rates := newFXSvc(t)
+		svc, banks, ops, clock, users, rates := newFXSvc(t)
+		allowAccess(users, clock, userA)
 		banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 		banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
 		rates.EXPECT().Quote(ctx, domain.CurrencyUSD, "UAH").Return(domain.RateQuote{}, ErrRateUnavailable)
@@ -130,7 +135,8 @@ func TestTransferFX(t *testing.T) {
 	})
 
 	t.Run("quote moved does not write", func(t *testing.T) {
-		svc, banks, ops, _, _, rates := newFXSvc(t)
+		svc, banks, ops, clock, users, rates := newFXSvc(t)
+		allowAccess(users, clock, userA)
 		banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 		banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
 		rates.EXPECT().Quote(ctx, domain.CurrencyUSD, "UAH").Return(domain.RateQuote{
@@ -146,7 +152,8 @@ func TestTransferFX(t *testing.T) {
 	})
 
 	t.Run("zero dest writes nothing", func(t *testing.T) {
-		svc, banks, ops, _, _, rates := newFXSvc(t)
+		svc, banks, ops, clock, users, rates := newFXSvc(t)
+		allowAccess(users, clock, userA)
 		banks.EXPECT().GetByID(ctx, userA, from.ID).Return(from, nil)
 		banks.EXPECT().GetByID(ctx, userA, to.ID).Return(to, nil)
 		rates.EXPECT().Quote(ctx, domain.CurrencyUSD, "UAH").Return(domain.RateQuote{

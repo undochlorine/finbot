@@ -49,7 +49,7 @@ Owned by **service**:
 
 - `BankRepository` — CRUD, list, balance upsert, and included totals grouped by currency; **all methods take `userID`**. No second repository for balances.
 - `AutomationRepository` — create, reset, delete, get, get-by-name, and list; **all methods take `userID`**. No second repository for steps. Get and list return steps in `position` order. List is ordered by name, case-insensitive, then id.
-- `UserRepository` — upsert on first seen, update `LastActivityAt`, read and set `last_currency` (no full user `Get` on the service; `Upsert` does not write `last_currency`)
+- `UserRepository` — upsert on first seen, `Get` by Telegram id, update `LastActivityAt`, read and set `last_currency`. `Upsert` does not write `last_currency`. Unknown id is `ErrUserNotFound`.
 - `OperationRepository` — append-only operations
 - `Transactor` — `InTx` for create-bank, add/spend/set/delete/rename/transfer, automation create/reset/delete, and automation `Run`. Postgres retries up to 3 times on deadlock (`40P01`) and serialization (`40001`)
 - `Clock` — `Now()` for activity and tests
@@ -88,6 +88,14 @@ Lock the bank row or rows first (`FOR UPDATE`, ascending id when two banks are l
 
 Do **not** store money as `float64`. Do not put Telegram `Update` types inside `service/`.
 
+## Profile and access
+
+`UpsertUser` is the activity write for a seen Telegram user. Every client entry path must call it: chat middleware today, HTTP in `4.23.3`.
+
+`Profile` loads the user with `UserRepository.Get` and returns locale, `last_currency`, plan, trial end, discount, and `Entitlement`. Unknown user is `ErrUserNotFound`. `Entitlement` still returns full access until `4.5`.
+
+`requireFullAccess` is the single future gate. It loads the user, calls `Entitlement`, and returns `ErrAccessDenied` when access is not full. Today that never happens. `CreateBank`, `Delete`, `Toggle`, `Rename`, `Transfer`, `CreateAutomation`, `ResetAutomation`, `DeleteAutomation`, and `Run` call it after input validation and before writes. `Add`, `Spend`, and `Set` do not. Handlers do not own a second copy of that rule. Domain errors stay comparable with `errors.Is` / typed errors (`QuoteMovedError`, `ErrAccessDenied`). Chat handlers keep calling `telegram.Service`.
+
 ## Domain sketches
 
 ```go
@@ -122,6 +130,15 @@ type User struct {
     LastCurrency    string  // default USD; Upsert does not write it
     CreatedAt       time.Time
     UpdatedAt       time.Time
+}
+
+type Profile struct {
+    Locale          string
+    LastCurrency    string
+    Plan            string
+    TrialEndsAt     time.Time
+    DiscountPercent *int
+    Access          Access
 }
 
 type Automation struct {
