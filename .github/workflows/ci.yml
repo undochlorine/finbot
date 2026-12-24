@@ -160,7 +160,9 @@ jobs:
             bot="${RAILWAY_STAGING_SERVICE_ID}"
             web="${RAILWAY_STAGING_WEB_SERVICE_ID}"
             project="${RAILWAY_STAGING_PROJECT_ID}"
-            environment="staging"
+            # Project tokens are already scoped to one environment.
+            # Passing --environment with RAILWAY_TOKEN makes Railway reject the token.
+            environment=""
           fi
           extra=()
           if [ -n "${project}" ]; then
