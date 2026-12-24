@@ -18,4 +18,11 @@ export const ru: Record<CopyKey, string> = {
   "common.confirm": "Подтвердить",
   "common.back": "Назад",
   "common.error": "Что-то пошло не так. Попробуйте ещё раз.",
+  "home.total": "Итог:",
+  "banks.empty": "У вас пока нет банков. Создайте банк, чтобы начать.",
+  "banks.create": "Создать банк",
+  "bank.header_included": "{name} (в итоге):",
+  "bank.header_excluded": "{name} (не в итоге):",
+  "bank.in_total": "В итоге",
+  "bank.not_in_total": "Не в итоге",
 };

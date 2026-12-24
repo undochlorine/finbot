@@ -1,7 +1,16 @@
 export type Theme = {
-  colorScheme: "light" | "dark";
+  colorScheme: "dark";
   bg: string;
   text: string;
+  hint: string;
+  link: string;
+  button: string;
+  buttonText: string;
+  secondary: string;
+  header: string;
+  section: string;
+  subtitle: string;
+  destructive: string;
 };
 
 export type SafeArea = {
@@ -90,15 +99,9 @@ function telegramPlatform(webApp: TelegramWebApp): Platform {
       return webApp.initDataUnsafe?.start_param ?? "";
     },
     theme() {
-      return {
-        colorScheme: webApp.colorScheme === "dark" ? "dark" : "light",
-        bg: webApp.themeParams?.bg_color ?? "",
-        text: webApp.themeParams?.text_color ?? "",
-      };
+      return emptyTheme("dark");
     },
-    onThemeChange(handler) {
-      webApp.onEvent("themeChanged", handler);
-    },
+    onThemeChange() {},
     viewportStableHeight() {
       return webApp.viewportStableHeight ?? window.innerHeight;
     },
@@ -174,12 +177,9 @@ function browserPlatform(): Platform {
       return "";
     },
     theme() {
-      const dark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
-      return { colorScheme: dark ? "dark" : "light", bg: "", text: "" };
+      return emptyTheme("dark");
     },
-    onThemeChange(handler) {
-      window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", handler);
-    },
+    onThemeChange() {},
     viewportStableHeight() {
       return window.innerHeight;
     },
@@ -202,14 +202,44 @@ function browserPlatform(): Platform {
 
 export function applyTheme(theme: Theme): void {
   const root = document.documentElement;
-  root.style.colorScheme = theme.colorScheme;
-  root.dataset.theme = theme.colorScheme;
-  if (theme.bg !== "") {
-    root.style.setProperty("--tg-theme-bg-color", theme.bg);
+  root.style.colorScheme = "dark";
+  root.dataset.theme = "dark";
+  setThemeVar(root, "--tg-theme-bg-color", theme.bg);
+  setThemeVar(root, "--tg-theme-text-color", theme.text);
+  setThemeVar(root, "--tg-theme-hint-color", theme.hint);
+  setThemeVar(root, "--tg-theme-link-color", theme.link);
+  setThemeVar(root, "--tg-theme-button-color", theme.button);
+  setThemeVar(root, "--tg-theme-button-text-color", theme.buttonText);
+  setThemeVar(root, "--tg-theme-secondary-bg-color", theme.secondary);
+  setThemeVar(root, "--tg-theme-header-bg-color", theme.header);
+  setThemeVar(root, "--tg-theme-section-bg-color", theme.section);
+  setThemeVar(root, "--tg-theme-subtitle-text-color", theme.subtitle);
+  setThemeVar(root, "--tg-theme-destructive-text-color", theme.destructive);
+}
+
+function emptyTheme(colorScheme: "dark"): Theme {
+  return {
+    colorScheme,
+    bg: "",
+    text: "",
+    hint: "",
+    link: "",
+    button: "",
+    buttonText: "",
+    secondary: "",
+    header: "",
+    section: "",
+    subtitle: "",
+    destructive: "",
+  };
+}
+
+function setThemeVar(root: HTMLElement, name: string, value: string): void {
+  if (value === "") {
+    root.style.removeProperty(name);
+    return;
   }
-  if (theme.text !== "") {
-    root.style.setProperty("--tg-theme-text-color", theme.text);
-  }
+  root.style.setProperty(name, value);
 }
 
 export function applyViewport(height: number, area: SafeArea): void {

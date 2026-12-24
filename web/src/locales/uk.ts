@@ -18,4 +18,11 @@ export const uk: Record<CopyKey, string> = {
   "common.confirm": "Підтвердити",
   "common.back": "Назад",
   "common.error": "Щось пішло не так. Спробуйте ще раз.",
+  "home.total": "Підсумок:",
+  "banks.empty": "У вас ще немає банків. Створіть банк, щоб почати.",
+  "banks.create": "Створити банк",
+  "bank.header_included": "{name} (у підсумку):",
+  "bank.header_excluded": "{name} (не в підсумку):",
+  "bank.in_total": "У підсумку",
+  "bank.not_in_total": "Не в підсумку",
 };

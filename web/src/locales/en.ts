@@ -16,6 +16,13 @@ export const en = {
   "common.confirm": "Confirm",
   "common.back": "Back",
   "common.error": "Something went wrong. Try again.",
+  "home.total": "Total:",
+  "banks.empty": "You have no banks yet. Create one to get started.",
+  "banks.create": "Create bank",
+  "bank.header_included": "{name} (in total):",
+  "bank.header_excluded": "{name} (not in total):",
+  "bank.in_total": "In total",
+  "bank.not_in_total": "Not in total",
 } as const;
 
 export type CopyKey = keyof typeof en;

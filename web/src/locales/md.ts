@@ -18,4 +18,11 @@ export const md: Record<CopyKey, string> = {
   "common.confirm": "Confirmă",
   "common.back": "Înapoi",
   "common.error": "Ceva n-a mers. Încercați din nou.",
+  "home.total": "Тотал:",
+  "banks.empty": "Ынкэ н-ай ничь-о банкэ. Крееазэ уна ка сэ ынчепь.",
+  "banks.create": "Крееазэ банкэ",
+  "bank.header_included": "{name} (ын тотал):",
+  "bank.header_excluded": "{name} (ну-й ын тотал):",
+  "bank.in_total": "Ын тотал",
+  "bank.not_in_total": "Ну-й ын тотал",
 };

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Banks from "./Banks.svelte";
+  import Home from "./Home.svelte";
+  import type { Bank, Total } from "./lib/api";
   import { t } from "./lib/i18n";
+  import { loadLedger } from "./lib/ledger";
   import { locales, type Locale } from "./lib/locale";
   import { createPlatform } from "./lib/platform";
   import { boot, chooseLocale, type Session } from "./lib/session";
@@ -14,6 +18,10 @@
   let tab = $state<Tab>("home");
   let saving = $state(false);
   let gateError = $state("");
+  let banks = $state<Bank[]>([]);
+  let totals = $state<Total[]>([]);
+  let ledgerError = $state("");
+  let ledgerReady = $state(false);
 
   const locale = $derived(session.kind === "ready" ? session.locale : "en");
 
@@ -24,6 +32,22 @@
   async function start() {
     session = await boot(platform, import.meta.env.DEV);
     syncChrome();
+    if (session.kind === "ready") {
+      await refreshLedger(session.initData);
+    }
+  }
+
+  async function refreshLedger(initData: string) {
+    ledgerError = "";
+    try {
+      const next = await loadLedger(initData);
+      banks = next.banks;
+      totals = next.totals;
+      ledgerReady = true;
+    } catch {
+      ledgerError = t(session.kind === "ready" ? session.locale : "en", "common.error");
+      ledgerReady = false;
+    }
   }
 
   function syncChrome() {
@@ -46,6 +70,9 @@
     try {
       session = await chooseLocale(session.initData, next, platform.startParam());
       syncChrome();
+      if (session.kind === "ready") {
+        await refreshLedger(session.initData);
+      }
     } catch {
       gateError = t("en", "common.error");
     } finally {
@@ -105,6 +132,15 @@
   <div class="shell">
     <main class="screen">
       <h1>{t(locale, `tab.${tab}`)}</h1>
+      {#if tab === "home" || tab === "banks"}
+        {#if ledgerError !== ""}
+          <p class="plain error">{ledgerError}</p>
+        {:else if ledgerReady && tab === "home"}
+          <Home {locale} {banks} {totals} />
+        {:else if ledgerReady && tab === "banks"}
+          <Banks {locale} {banks} />
+        {/if}
+      {/if}
     </main>
     <nav class="tabs" aria-label="Finbot">
       {#each tabs as item (item)}
@@ -125,6 +161,7 @@
     min-height: var(--app-height);
     display: flex;
     flex-direction: column;
+    background: var(--app-secondary);
     padding-top: var(--app-safe-top);
     padding-left: var(--app-safe-left);
     padding-right: var(--app-safe-right);
@@ -132,13 +169,15 @@
 
   .screen {
     flex: 1;
-    padding: 16px;
+    padding: 18px 16px 20px;
     min-height: var(--app-height);
+    background: var(--app-secondary);
   }
 
   .shell .screen {
     min-height: 0;
-    padding-bottom: 8px;
+    overflow: auto;
+    padding-bottom: 16px;
   }
 
   .center {
@@ -146,22 +185,24 @@
     flex-direction: column;
     justify-content: center;
     gap: 16px;
+    background: var(--app-secondary);
     padding-top: var(--app-safe-top);
     padding-bottom: var(--app-safe-bottom);
-    padding-left: calc(16px + var(--app-safe-left));
-    padding-right: calc(16px + var(--app-safe-right));
+    padding-left: calc(20px + var(--app-safe-left));
+    padding-right: calc(20px + var(--app-safe-right));
   }
 
   h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 600;
+    margin: 0 0 16px;
+    font-size: 28px;
+    font-weight: 720;
+    letter-spacing: -0.03em;
   }
 
   .plain {
     margin: 0;
     color: var(--app-text);
-    line-height: 1.4;
+    line-height: 1.45;
   }
 
   .error {
@@ -176,19 +217,22 @@
 
   .choice {
     border: 0;
-    border-radius: 12px;
-    padding: 12px 16px;
+    border-radius: 14px;
+    padding: 14px 16px;
     background: var(--app-button);
     color: var(--app-button-text);
     text-align: left;
+    font-weight: 600;
   }
 
   .tabs {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
-    padding: 8px 8px calc(8px + var(--app-safe-bottom));
-    background: var(--app-secondary);
+    padding: 8px 10px calc(10px + var(--app-safe-bottom));
+    background: color-mix(in srgb, var(--app-bg) 88%, transparent);
+    border-top: 1px solid var(--app-line);
+    backdrop-filter: blur(16px);
   }
 
   .tab {
@@ -196,11 +240,13 @@
     background: transparent;
     color: var(--app-hint);
     padding: 10px 4px;
-    border-radius: 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
   }
 
   .tab.active {
     color: var(--app-link);
-    background: var(--app-bg);
+    background: color-mix(in srgb, var(--app-link) 12%, transparent);
   }
 </style>

@@ -7,6 +7,23 @@ export type Me = {
   access: string;
 };
 
+export type Balance = {
+  currency: string;
+  amount_cents: number;
+};
+
+export type Bank = {
+  id: number;
+  name: string;
+  include_in_total: boolean;
+  balances: Balance[];
+};
+
+export type Total = {
+  currency: string;
+  amount_cents: number;
+};
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -25,6 +42,16 @@ export async function getMe(initData: string): Promise<Me> {
 export async function patchLocale(initData: string, locale: string): Promise<string> {
   const body = await request<{ locale: string }>("PATCH", "/v1/me/locale", initData, { locale }, crypto.randomUUID());
   return body.locale;
+}
+
+export async function getBanks(initData: string): Promise<Bank[]> {
+  const body = await request<{ banks: Bank[] }>("GET", "/v1/banks", initData);
+  return body.banks;
+}
+
+export async function getTotals(initData: string): Promise<Total[]> {
+  const body = await request<{ totals: Total[] }>("GET", "/v1/totals", initData);
+  return body.totals;
 }
 
 async function request<T>(

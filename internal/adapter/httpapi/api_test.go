@@ -71,6 +71,49 @@ func TestValidInitDataListsBanks(t *testing.T) {
 	require.Equal(t, int64(1000), body.Banks[0].Balances[0].AmountCents)
 }
 
+func TestTotalsReturnsGroupedJSON(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	svc.EXPECT().Total(anyCtx, testUserID).Return([]domain.CurrencyTotal{
+		{Currency: domain.CurrencyUSD, Amount: 1000},
+		{Currency: "UAH", Amount: 2500},
+	}, nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: mocks.NewMockCache(t)})
+	req := signedRequest(t, http.MethodGet, "/v1/totals", nil, now)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var body totalsBody
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Equal(t, []totalBody{
+		{Currency: domain.CurrencyUSD, AmountCents: 1000},
+		{Currency: "UAH", AmountCents: 2500},
+	}, body.Totals)
+}
+
+func TestTotalsEmptyIsUSDZero(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	svc.EXPECT().Total(anyCtx, testUserID).Return([]domain.CurrencyTotal{
+		{Currency: domain.CurrencyUSD, Amount: 0},
+	}, nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: mocks.NewMockCache(t)})
+	req := signedRequest(t, http.MethodGet, "/v1/totals", nil, now)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{"totals":[{"currency":"USD","amount_cents":0}]}`, rec.Body.String())
+}
+
 func TestGetBankHidesAnotherUsersBank(t *testing.T) {
 	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
 	svc := mocks.NewMockService(t)

@@ -72,6 +72,78 @@ func TestHTTPUnauthenticatedIs401(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, resp.Status)
 }
 
+func TestHTTPTotalsMatchIncludedBanks(t *testing.T) {
+	api := startAPI(t)
+
+	empty := api.do(t, http.MethodGet, "/v1/totals", userA, "", nil)
+	require.Equal(t, http.StatusOK, empty.Status)
+	require.JSONEq(t, `{"totals":[{"currency":"USD","amount_cents":0}]}`, string(empty.Body))
+
+	included := api.do(t, http.MethodPost, "/v1/banks", userA, "tot-in", map[string]any{
+		"name":             "Holiday",
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, included.Status)
+	var travel bankBody
+	require.NoError(t, json.Unmarshal(included.Body, &travel))
+
+	addedUSD := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", travel.ID), userA, "tot-usd", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 24000,
+	})
+	require.Equal(t, http.StatusOK, addedUSD.Status)
+	addedUSDT := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", travel.ID), userA, "tot-usdt", map[string]any{
+		"currency":     "USDT",
+		"amount_cents": 60000,
+	})
+	require.Equal(t, http.StatusOK, addedUSDT.Status)
+
+	excluded := api.do(t, http.MethodPost, "/v1/banks", userA, "tot-ex", map[string]any{
+		"name":             "Gifts",
+		"include_in_total": false,
+		"currency":         "MDL",
+	})
+	require.Equal(t, http.StatusCreated, excluded.Status)
+	var gifts bankBody
+	require.NoError(t, json.Unmarshal(excluded.Body, &gifts))
+	addedMDL := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", gifts.ID), userA, "tot-mdl", map[string]any{
+		"currency":     "MDL",
+		"amount_cents": 800,
+	})
+	require.Equal(t, http.StatusOK, addedMDL.Status)
+
+	listed := api.do(t, http.MethodGet, "/v1/banks", userA, "", nil)
+	require.Equal(t, http.StatusOK, listed.Status)
+	var banks banksBody
+	require.NoError(t, json.Unmarshal(listed.Body, &banks))
+	require.Len(t, banks.Banks, 2)
+	require.Equal(t, "Gifts", banks.Banks[0].Name)
+	require.False(t, banks.Banks[0].IncludeInTotal)
+	require.Equal(t, "Holiday", banks.Banks[1].Name)
+	require.True(t, banks.Banks[1].IncludeInTotal)
+	require.Len(t, banks.Banks[1].Balances, 2)
+	require.Equal(t, domain.CurrencyUSD, banks.Banks[1].Balances[0].Currency)
+	require.Equal(t, domain.Money(24000), banks.Banks[1].Balances[0].AmountCents)
+	require.Equal(t, domain.CurrencyUSDT, banks.Banks[1].Balances[1].Currency)
+	require.Equal(t, domain.Money(60000), banks.Banks[1].Balances[1].AmountCents)
+
+	totals := api.do(t, http.MethodGet, "/v1/totals", userA, "", nil)
+	require.Equal(t, http.StatusOK, totals.Status)
+	var body totalsBody
+	require.NoError(t, json.Unmarshal(totals.Body, &body))
+	require.Equal(t, []totalBody{
+		{Currency: domain.CurrencyUSD, AmountCents: 24000},
+		{Currency: domain.CurrencyUSDT, AmountCents: 60000},
+	}, body.Totals)
+
+	hidden := api.do(t, http.MethodGet, "/v1/banks", userB, "", nil)
+	require.Equal(t, http.StatusOK, hidden.Status)
+	var other banksBody
+	require.NoError(t, json.Unmarshal(hidden.Body, &other))
+	require.Empty(t, other.Banks)
+}
+
 func TestHTTPCreateAddAndIsolation(t *testing.T) {
 	api := startAPI(t)
 
