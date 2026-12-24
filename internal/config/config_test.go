@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"finbot/internal/adapter/fx"
+	"finbot/internal/adapter/httpapi"
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/adapter/telegram"
@@ -97,6 +98,11 @@ func TestParseConfig(t *testing.T) {
 					TTL:      "48h",
 					Interval: "24h",
 				},
+				WebApp: httpapi.AuthConfig{
+					AuthTTL:        "24h",
+					IdempotencyTTL: "24h",
+				},
+				HTTP: httpapi.ListenConfig{Addr: ":8080"},
 				Service: service.Config{
 					Trial:   service.TrialConfig{Duration: "24h"},
 					Default: service.DefaultConfig{Currency: "EUR"},
@@ -500,6 +506,11 @@ func validCfg(token, databaseURL, redisURL string) Config {
 			TTL:      "2880h",
 			Interval: "168h",
 		},
+		WebApp: httpapi.AuthConfig{
+			AuthTTL:        "24h",
+			IdempotencyTTL: "24h",
+		},
+		HTTP: httpapi.ListenConfig{Addr: ":8080"},
 		Service: service.Config{
 			Trial:   service.TrialConfig{Duration: "168h"},
 			Default: service.DefaultConfig{Currency: "USD"},
@@ -524,6 +535,9 @@ func resetParseEnv(t *testing.T) {
 	t.Setenv("RELEASE_NOTE", "")
 	t.Setenv("INACTIVITY_TTL", "")
 	t.Setenv("INACTIVITY_INTERVAL", "")
+	t.Setenv("WEBAPP_AUTH_TTL", "")
+	t.Setenv("WEBAPP_IDEMPOTENCY_TTL", "")
+	t.Setenv("HTTP_ADDR", "")
 }
 
 func defaultFX() fx.Config {

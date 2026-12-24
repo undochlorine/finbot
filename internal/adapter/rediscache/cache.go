@@ -47,6 +47,20 @@ func (c *Cache) Set(ctx context.Context, key string, value []byte, ttl time.Dura
 	return nil
 }
 
+func (c *Cache) SetNX(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, fmt.Errorf("cache setnx: %w", err)
+	}
+	if ttl <= 0 {
+		return false, fmt.Errorf("cache setnx: ttl must be > 0")
+	}
+	ok, err := c.client.SetNX(ctx, c.key(key), value, ttl).Result()
+	if err != nil {
+		return false, fmt.Errorf("cache setnx: %w", err)
+	}
+	return ok, nil
+}
+
 func (c *Cache) Delete(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("cache delete: %w", err)

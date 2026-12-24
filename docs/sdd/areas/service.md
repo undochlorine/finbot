@@ -2,20 +2,22 @@
 
 Hexagonal layout. Adapters on the outside, domain in the middle. **Interface per consumer** — the package that *calls* a dependency owns that interface. Tests mock that package’s interfaces, never a sibling layer’s.
 
-The **service** layer depends on **domain + its own interfaces**, never on `ports`, Telegram types, or SQL types. Postgres implements the repo ports and is what `cmd/bot` opens. Redis implements `ports.Cache` and is what `cmd/bot` opens for FSM. `memorycache` is unit tests only.
+The **service** layer depends on **domain + its own interfaces**, never on `ports`, Telegram types, HTTP types, or SQL types. Postgres implements the repo ports and is what `cmd/bot` and `cmd/web` open. Redis implements `ports.Cache` and is what `cmd/bot` opens for FSM and what `cmd/web` opens for FX and HTTP idempotency. `memorycache` is unit tests only. Chat and HTTP are two clients of the same use cases. Chat stays on `telegram.Service`. HTTP stays on `httpapi.Service`. Neither client calls the other.
 
 Payment ports belong to `4.6`–`4.7`. Do not add them now.
 
 ```text
-cmd/bot/main.go          # only binary until 4.21
+cmd/bot/main.go          # Telegram long poll
+cmd/web/main.go          # Mini App JSON HTTP; does not poll Telegram
 internal/
   domain/            User, Bank, Automation, Money, Operation, errors, entitlement
   service/           use cases + BankRepository, AutomationRepository, UserRepository, OperationRepository, Transactor, Clock
   ports/             Cache, Notifier (Cache also exists so memorycache does not import telegram)
   adapter/
     telegram/        handlers, inline keyboards, conversation FSM, per-user pending FIFO; owns HTTPClient
-    postgres/        runtime repos for `cmd/bot` (satisfy service repo interfaces)
-    rediscache/      runtime Cache for `cmd/bot` (FSM session store)
+    httpapi/         JSON HTTP for `cmd/web`; owns Service, Cache, Clock, Notifier
+    postgres/        runtime repos for `cmd/bot` and `cmd/web` (satisfy service repo interfaces)
+    rediscache/      runtime Cache for FSM, FX, and HTTP idempotency
     memorycache/     in-process Cache for unit tests; owns Clock
     clock/           real clock
   config/            env-based config
@@ -41,6 +43,9 @@ flowchart LR
   Tx --> Postgres
   Handlers --> Cache
   Cache --> Redis
+  HTTP[HTTP /v1] --> HTTPHandlers[httpapi]
+  HTTPHandlers --> Services
+  HTTPHandlers --> Cache
 ```
 
 ## Driven dependencies (as code is now)
@@ -63,6 +68,13 @@ Owned by **telegram**:
 - `HTTPClient` — `Do(*http.Request)` for Bot API transport. Production uses `net/http`; tests use mockery.
 - `Cache` — conversation FSM. Telegram owns the interface; `ports.Cache` remains so adapters do not import telegram. Runtime is Redis; `memorycache` stays for TTL unit tests.
 
+Owned by **httpapi**:
+
+- `Service` — the Mini App use cases: profile, locale, banks, totals, add/spend/set, transfer/quote, automations, preview, and run. Same `service.Service` as chat.
+- `Cache` — Redis idempotency store. `Get`, `Set`, and `SetNX`. Keys are `idempotency:{userID}:{key}`, not `fsm:`.
+- `Clock` — `Now()` for initData `auth_date`.
+- `Notifier` — `/v1/feedback` forwards to `ADMIN_TELEGRAM_ID` through the Bot API. Empty admin id makes feedback unavailable.
+
 Still in **ports**:
 
 - `Cache` — same interface, used by `rediscache` and `memorycache` without importing telegram
@@ -84,17 +96,25 @@ Lock the bank row or rows first (`FOR UPDATE`, ascending id when two banks are l
 
 `Run` reloads the automation and its steps, locks every named bank `FOR UPDATE` by ascending id, and applies add, spend, and fill in `position` order in one transaction. Add matches `/add`, including creating a missing currency. Spend matches `/spend`: a missing currency is `ErrCurrencyNotInBank` and the whole run writes nothing. A missing bank writes nothing. A fill converts every balance on that bank into the step currency with `RateProvider.Quote` and `domain.ConvertCents`, sums those cents, and adds only the shortfall in the step currency. Already at or above the cap → add nothing and write no `operations` row. Below the cap → create a missing step currency when needed and write one `add` for the amount actually added. A later step on the same bank sees the balances after this fill. `ErrRateUnavailable` writes nothing. Each applied add or spend writes the same `operations` row `/add` or `/spend` would write. `last_currency` becomes the code of the last applied step. `Run` returns the automation plus each step's bank name, before, and after. `PreviewFill` returns the live step-currency balance and the shortfall for the confirm card and does not write. Handlers do not apply steps one by one. Yes recomputes quotes inside the transaction.
 
-`Transfer` takes a source currency and a destination currency. The same code does not call `Quote`. `ErrSameBank` when that code is also the same bank. `ErrCurrencyNotInBank` when the source row is missing. A missing destination row is inserted, then credited by the same cents. Different codes call `RateProvider.Quote` inside the transaction, including when both bank ids match. One bank locks that row; two banks lock by ascending id. Convert with `domain.ConvertCents` (half away from zero, no `float64`). A zero result is `ErrConvertedAmountZero`. A dest amount that no longer matches the confirmed cents returns `QuoteMovedError` and writes nothing. `ErrRateUnavailable` writes nothing. Otherwise debit the source cents and credit the converted cents. One `operations` row on the source bank: `currency` is the source code, `amount_cents` the positive source amount, `balance_after_cents` the source balance after, `meta` the destination bank id (which may equal the source id). Same-currency rows leave `dest_currency`, `dest_amount_cents`, and `fx_rate` NULL. A converted row sets all three; `fx_rate` is the quote ratio as a decimal string. It sets `last_currency` to the source code. `ErrCurrencyMismatch` and `ChangeCurrency` are gone. Historical `currency` rows stay readable. Nothing writes new ones. `cmd/bot` wires `internal/adapter/fx` with the production Redis cache and `net/http`.
+`Transfer` takes a source currency and a destination currency. The same code does not call `Quote`. `ErrSameBank` when that code is also the same bank. `ErrCurrencyNotInBank` when the source row is missing. A missing destination row is inserted, then credited by the same cents. Different codes call `RateProvider.Quote` inside the transaction, including when both bank ids match. One bank locks that row; two banks lock by ascending id. Convert with `domain.ConvertCents` (half away from zero, no `float64`). A zero result is `ErrConvertedAmountZero`. A dest amount that no longer matches the confirmed cents returns `QuoteMovedError` and writes nothing. `ErrRateUnavailable` writes nothing. Otherwise debit the source cents and credit the converted cents. One `operations` row on the source bank: `currency` is the source code, `amount_cents` the positive source amount, `balance_after_cents` the source balance after, `meta` the destination bank id (which may equal the source id). Same-currency rows leave `dest_currency`, `dest_amount_cents`, and `fx_rate` NULL. A converted row sets all three; `fx_rate` is the quote ratio as a decimal string. It sets `last_currency` to the source code. `ErrCurrencyMismatch` and `ChangeCurrency` are gone. Historical `currency` rows stay readable. Nothing writes new ones. `cmd/bot` and `cmd/web` wire `internal/adapter/fx` with the production Redis cache and `net/http`.
 
 Do **not** store money as `float64`. Do not put Telegram `Update` types inside `service/`.
 
 ## Profile and access
 
-`UpsertUser` is the activity write for a seen Telegram user. Every client entry path must call it: chat middleware today, HTTP in `4.23.3`.
+`UpsertUser` is the activity write for a seen Telegram user. Chat middleware and HTTP auth both call it.
 
 `Profile` loads the user with `UserRepository.Get` and returns locale, `last_currency`, plan, trial end, discount, and `Entitlement`. Unknown user is `ErrUserNotFound`. `Entitlement` still returns full access until `4.5`.
 
-`requireFullAccess` is the single future gate. It loads the user, calls `Entitlement`, and returns `ErrAccessDenied` when access is not full. Today that never happens. `CreateBank`, `Delete`, `Toggle`, `Rename`, `Transfer`, `CreateAutomation`, `ResetAutomation`, `DeleteAutomation`, and `Run` call it after input validation and before writes. `Add`, `Spend`, and `Set` do not. Handlers do not own a second copy of that rule. Domain errors stay comparable with `errors.Is` / typed errors (`QuoteMovedError`, `ErrAccessDenied`). Chat handlers keep calling `telegram.Service`.
+`requireFullAccess` is the single future gate. It loads the user, calls `Entitlement`, and returns `ErrAccessDenied` when access is not full. Today that never happens. `CreateBank`, `Delete`, `Toggle`, `Rename`, `Transfer`, `CreateAutomation`, `ResetAutomation`, `DeleteAutomation`, and `Run` call it after input validation and before writes. `Add`, `Spend`, and `Set` do not. Handlers do not own a second copy of that rule. Domain errors stay comparable with `errors.Is` / typed errors (`QuoteMovedError`, `ErrAccessDenied`). Chat handlers keep calling `telegram.Service`. HTTP maps those errors to stable `code` values and does not return chat catalog text.
+
+## HTTP client
+
+`internal/adapter/httpapi` is the JSON adapter. Every `/v1` call sends raw Telegram `initData` as `Authorization: tma …`. The server checks HMAC with the bot token (`WebAppData`) and rejects stale `auth_date` (`WEBAPP_AUTH_TTL`, default `24h`). Missing or invalid auth is `401`. A bank or automation id from another user is not found.
+
+Bodies use domain ids, currency codes, and integer cents. Mutating `POST` / `PATCH` / `DELETE` require `Idempotency-Key`. Replay of the same key and user returns the first stored result (`WEBAPP_IDEMPOTENCY_TTL`, default `24h`) and does not apply money twice. Quote and automation preview write nothing and do not require that header.
+
+FX quote returns dest cents and the rate label. Confirm sends `confirmed_dest_cents`. A moved quote is `quote_moved` and writes nothing. `GET /` is a placeholder page until `4.23.5`. `GET /health` returns `200`.
 
 ## Domain sketches
 
@@ -180,4 +200,4 @@ Parse user amounts (`100`, `100.5`, `100.50`) into cents; reject more than 2 dec
 - Tests describe business rules, not line coverage
 - Tests of layer X import `X/mocks`, never another layer’s mocks
 - Unit tests use mockery for every mockable consumer interface. Custom doubles require a reason and user approval.
-- Mocks live next to the consumer (`internal/service/mocks`, `internal/adapter/memorycache/mocks`, `internal/adapter/telegram/mocks`, `internal/ports/mocks`, …). Service tests must not import `ports/mocks`.
+- Mocks live next to the consumer (`internal/service/mocks`, `internal/adapter/memorycache/mocks`, `internal/adapter/telegram/mocks`, `internal/adapter/httpapi/mocks`, `internal/ports/mocks`, …). Service tests must not import `ports/mocks`.

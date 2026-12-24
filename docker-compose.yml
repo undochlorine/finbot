@@ -57,5 +57,31 @@ services:
       ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-}
       DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-USD}
 
+  web:
+    build: .
+    restart: unless-stopped
+    entrypoint: ["/app/web"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      DATABASE_URL: postgres://finbot:finbot@postgres:5432/finbot?sslmode=disable
+      REDIS_URL: redis://:finbot@redis:6379/0
+      FX_FRESH_TTL: ${FX_FRESH_TTL:-1h}
+      FX_CACHE_TTL: ${FX_CACHE_TTL:-24h}
+      FX_HTTP_TIMEOUT: ${FX_HTTP_TIMEOUT:-3s}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRIAL_DURATION: ${TRIAL_DURATION:-168h}
+      ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-}
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-USD}
+      WEBAPP_AUTH_TTL: ${WEBAPP_AUTH_TTL:-24h}
+      WEBAPP_IDEMPOTENCY_TTL: ${WEBAPP_IDEMPOTENCY_TTL:-24h}
+      HTTP_ADDR: ":8080"
+
 volumes:
   finbot_postgres:

@@ -21,17 +21,22 @@ Human run/CI checklist is canonical in [`README.md`](../../../README.md). This f
 | `FX_CACHE_TTL` | no | `24h` | Redis lifetime of the last good rate table (Go duration, must be `> 0` and `>= FX_FRESH_TTL`) |
 | `FX_HTTP_TIMEOUT` | no | `3s` | Timeout of one exchange-rate fetch (Go duration, must be `> 0`) |
 | `REDIS_TEST_URL` | no | Compose Redis URL in tests | `rediscache` integration tests. Unreachable Redis **fails** (does not skip) |
+| `WEBAPP_AUTH_TTL` | no | `24h` | Max age of Mini App `initData` `auth_date`. Must be `> 0`. Do not reuse `BOT_TTL` |
+| `WEBAPP_IDEMPOTENCY_TTL` | no | `24h` | How long a mutating HTTP `Idempotency-Key` is remembered. Must be `> 0` |
+| `HTTP_ADDR` | no | `:8080` | Listen address for `cmd/web` |
 | `ENVFILE` | no | unset | Optional dotenv path for `config.ParseConfig`. Process env wins. Production does not set this |
 
 Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`.
 
-Operator-tunable durations and limits are env vars with `envDefault` on the struct. One variable per entity: `BOT_TTL` is only the FSM. Exchange rates use `FX_FRESH_TTL`, `FX_CACHE_TTL`, and `FX_HTTP_TIMEOUT`. Inactivity uses `INACTIVITY_TTL` and `INACTIVITY_INTERVAL`. Blank or unset keeps the default. Pool sizes and statement timeouts stay code constants.
+Operator-tunable durations and limits are env vars with `envDefault` on the struct. One variable per entity: `BOT_TTL` is only the FSM. Exchange rates use `FX_FRESH_TTL`, `FX_CACHE_TTL`, and `FX_HTTP_TIMEOUT`. Inactivity uses `INACTIVITY_TTL` and `INACTIVITY_INTERVAL`. Mini App auth uses `WEBAPP_AUTH_TTL`; HTTP idempotency uses `WEBAPP_IDEMPOTENCY_TTL`. Blank or unset keeps the default. Pool sizes and statement timeouts stay code constants.
 
 ## Docker
 
-`Dockerfile` exists (multi-stage, static-ish Go binary). It does not store Postgres or Redis on a local volume; pass `DATABASE_URL` and `REDIS_URL` at run time.
+`Dockerfile` exists (multi-stage). It builds `/app/bot` and `/app/web`. Image `ENTRYPOINT` stays `/app/bot`. It does not store Postgres or Redis on a local volume; pass `DATABASE_URL` and `REDIS_URL` at run time.
 
-Local Compose: [`docker-compose.yml`](../../../docker-compose.yml) — `postgres:16`, `redis:7-alpine`, and `bot` (build of the Dockerfile). Postgres/Redis healthchecks and credentials are unchanged (local/CI only). The bot service waits until both are healthy, then gets Compose-internal URLs (`postgres:5432`, `redis:6379`) plus `${BOT_TOKEN}` and optional vars from the project `.env`. Host ports `5432`/`6379` stay published for adapter tests and `ENVFILE=.env go run ./cmd/bot`. `make up` is `docker compose up --build -d`. CI does **not** run Compose. Compose is not production.
+`cmd/web` opens Postgres, Redis, FX, and `service.New`, same as `cmd/bot`. It listens on `HTTP_ADDR` and serves `/v1`, `/health`, and a placeholder `/`. It does not long-poll Telegram. `cmd/bot` stays the only `getUpdates` consumer. Two pollers on the same token are still forbidden. Public HTTPS is `4.23.4`.
+
+Local Compose: [`docker-compose.yml`](../../../docker-compose.yml) — `postgres:16`, `redis:7-alpine`, `bot`, and `web` (same Dockerfile, entrypoint `/app/web`, host port `8080`). Postgres/Redis healthchecks and credentials are unchanged (local/CI only). Both app services wait until Postgres and Redis are healthy, then get Compose-internal URLs (`postgres:5432`, `redis:6379`) plus `${BOT_TOKEN}` and optional vars from the project `.env`. Host ports `5432`/`6379` stay published for adapter tests and `ENVFILE=.env go run ./cmd/bot` or `./cmd/web`. `make up` is `docker compose up --build -d`. CI does **not** run Compose. Compose is not production.
 
 ## Hosting
 
@@ -47,7 +52,7 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Runs on push t
 | --- | --- |
 | `unit:test` | `make test-unit` (no Postgres, no Redis) |
 | `lint` | golangci-lint (`v2.13`) with `.golangci.yaml` (includes `integration` build tags) |
-| `integration:test` | `make test-integration` — `./internal/adapter/postgres/...` and `./internal/adapter/rediscache/...`. Job provides `postgres:16` (`POSTGRES_DB=finbot_test`, `POSTGRES_TEST_URL`) and `redis:7-alpine` (`REDIS_TEST_URL`) **service containers** |
+| `integration:test` | `make test-integration` — `./internal/adapter/postgres/...`, `./internal/adapter/rediscache/...`, and `./internal/adapter/httpapi/...`. Job provides `postgres:16` (`POSTGRES_DB=finbot_test`, `POSTGRES_TEST_URL`) and `redis:7-alpine` (`REDIS_TEST_URL`) **service containers** |
 | `common` | gate: succeeds only if the three jobs succeeded |
 | `deploy` | `needs: common`. **Manual only:** `workflow_dispatch` with input `deploy=true` on `master`/`main`. Never on push or pull_request. Railway CLI `railway up --ci`. Job-level `if` must not use `secrets`. Empty `RAILWAY_TOKEN` / `RAILWAY_SERVICE_ID` fails the job. Optional `RAILWAY_PROJECT_ID` / `RAILWAY_ENVIRONMENT` (omit both when using a project token). Tests still do not need `BOT_TOKEN` |
 
@@ -59,5 +64,5 @@ Branch protection should require `common`, not `deploy`. Human runbook: [`README
 | --- | --- |
 | Rate limit / replicas / partitioning | [`4.09`](../steps/4.09-load.md) |
 | Dashboards / metrics backend | [`4.17`](../steps/4.17-dashboards.md) |
-| Mini App `cmd/web` + public HTTPS | [`4.23`](../steps/4.23-mini-app.md) |
+| Mini App public HTTPS | [`4.23.4`](../steps/4.23.4-web-hosting.md) |
 | `cmd/bot`, `cmd/worker`, `cmd/web` | [`4.21`](../steps/4.21-modular-binaries.md) |
