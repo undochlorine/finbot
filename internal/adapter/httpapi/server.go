@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"finbot/internal/domain"
+	"finbot/internal/webui"
 )
 
 const (
@@ -22,12 +24,12 @@ const (
 	idempotencyPrefix   = "idempotency:"
 	maxBodyBytes        = 1 << 20
 	pendingPayload      = `{"pending":true}`
-	placeholderHTML     = "<!doctype html><title>Finbot</title><p>Finbot Mini App</p>"
 	feedbackUnavailable = "feedback_unavailable"
 	invalidRequest      = "invalid_request"
 	unauthorized        = "unauthorized"
 	idempotencyRequired = "idempotency_key_required"
 	idempotencyBusy     = "idempotency_in_progress"
+	assetCacheControl   = "public, max-age=31536000, immutable"
 )
 
 type Options struct {
@@ -39,6 +41,7 @@ type Options struct {
 	Cache          Cache
 	Clock          Clock
 	Notifier       Notifier
+	Static         fs.FS
 }
 
 type Server struct {
@@ -50,6 +53,7 @@ type Server struct {
 	cache          Cache
 	clock          Clock
 	notify         Notifier
+	static         fs.FS
 }
 
 type ctxKey int
@@ -82,6 +86,14 @@ func New(opts Options) (*Server, error) {
 	if opts.Clock == nil {
 		return nil, fmt.Errorf("clock is required")
 	}
+	static := opts.Static
+	if static == nil {
+		embedded, err := webui.FS()
+		if err != nil {
+			return nil, fmt.Errorf("static files: %w", err)
+		}
+		static = embedded
+	}
 	return &Server{
 		token:          opts.Token,
 		authTTL:        opts.AuthTTL,
@@ -91,13 +103,13 @@ func New(opts Options) (*Server, error) {
 		cache:          opts.Cache,
 		clock:          opts.Clock,
 		notify:         opts.Notifier,
+		static:         static,
 	}, nil
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.HandleFunc("GET /{$}", s.handlePlaceholder)
 	mux.Handle("GET /v1/me", s.auth(http.HandlerFunc(s.handleMe)))
 	mux.Handle("PATCH /v1/me/locale", s.auth(s.mutate(http.HandlerFunc(s.handleLocale))))
 	mux.Handle("GET /v1/totals", s.auth(http.HandlerFunc(s.handleTotals)))
@@ -119,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/automations/{id}/preview", s.auth(http.HandlerFunc(s.handlePreviewAutomation)))
 	mux.Handle("POST /v1/automations/{id}/run", s.auth(s.mutate(http.HandlerFunc(s.handleRunAutomation))))
 	mux.Handle("POST /v1/feedback", s.auth(s.mutate(http.HandlerFunc(s.handleFeedback))))
+	mux.Handle("/", s.staticHandler())
 	return mux
 }
 
@@ -127,9 +140,59 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeBytes(w, []byte("ok"))
 }
 
-func (s *Server) handlePlaceholder(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	writeBytes(w, []byte(placeholderHTML))
+func (s *Server) staticHandler() http.Handler {
+	files := http.FileServerFS(s.static)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/health" {
+			http.NotFound(w, r)
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name != "" {
+			file, err := s.static.Open(name)
+			if err == nil {
+				info, statErr := file.Stat()
+				closeErr := file.Close()
+				if statErr == nil && closeErr == nil && !info.IsDir() {
+					if strings.HasPrefix(name, "assets/") {
+						w.Header().Set("Cache-Control", assetCacheControl)
+					}
+					files.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
+		s.serveIndex(w, r)
+	})
+}
+
+func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
+	file, err := s.static.Open("index.html")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() {
+		if cerr := file.Close(); cerr != nil {
+			slog.Error("close index", slog.Any("err", cerr))
+		}
+	}()
+	info, err := file.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	seeker, ok := file.(io.ReadSeeker)
+	if !ok {
+		http.Error(w, "static file is not seekable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, "index.html", info.ModTime(), seeker)
 }
 
 func (s *Server) auth(next http.Handler) http.Handler {

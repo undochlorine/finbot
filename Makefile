@@ -1,4 +1,4 @@
-.PHONY: generate lint test test-unit test-integration up down
+.PHONY: generate lint test test-unit test-web test-integration web up down
 
 generate:
 	go tool mockery
@@ -8,7 +8,13 @@ lint:
 
 test: test-unit test-integration
 
-test-unit:
+web:
+	cd web && npm ci && npm run build
+
+test-web:
+	cd web && npm ci && npm test
+
+test-unit: test-web
 	go test ./...
 
 test-integration:

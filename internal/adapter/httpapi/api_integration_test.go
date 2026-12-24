@@ -40,6 +40,32 @@ func TestHTTPHealthOK(t *testing.T) {
 	require.Equal(t, "ok", string(resp.Body))
 }
 
+func TestHTTPServesMiniAppShell(t *testing.T) {
+	api := startAPI(t)
+	resp := api.do(t, http.MethodGet, "/", 0, "", nil)
+	require.Equal(t, http.StatusOK, resp.Status)
+	require.Contains(t, string(resp.Body), "Finbot")
+}
+
+func TestHTTPLocaleGate(t *testing.T) {
+	api := startAPI(t)
+	me := api.do(t, http.MethodGet, "/v1/me", userA, "", nil)
+	require.Equal(t, http.StatusOK, me.Status)
+	var profile meBody
+	require.NoError(t, json.Unmarshal(me.Body, &profile))
+	require.False(t, domain.KnownLocale(profile.Locale))
+
+	patched := api.do(t, http.MethodPatch, "/v1/me/locale", userA, "locale-1", map[string]any{
+		"locale": "ru",
+	})
+	require.Equal(t, http.StatusOK, patched.Status)
+
+	again := api.do(t, http.MethodGet, "/v1/me", userA, "", nil)
+	require.Equal(t, http.StatusOK, again.Status)
+	require.NoError(t, json.Unmarshal(again.Body, &profile))
+	require.Equal(t, domain.LocaleRU, profile.Locale)
+}
+
 func TestHTTPUnauthenticatedIs401(t *testing.T) {
 	api := startAPI(t)
 	resp := api.do(t, http.MethodGet, "/v1/banks", 0, "", nil)

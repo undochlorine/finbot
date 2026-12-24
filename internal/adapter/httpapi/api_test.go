@@ -243,13 +243,31 @@ func TestHealthReturns200(t *testing.T) {
 	require.Equal(t, "ok", rec.Body.String())
 }
 
-func TestPlaceholderPage(t *testing.T) {
+func TestMiniAppShell(t *testing.T) {
 	h := newTestAPI(t, testDeps{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Header().Get("Content-Type"), "text/html")
 	require.Contains(t, rec.Body.String(), "Finbot")
+}
+
+func TestMiniAppShellDoesNotRequireAuth(t *testing.T) {
+	h := newTestAPI(t, testDeps{})
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NotContains(t, rec.Body.String(), `"code"`)
+}
+
+func TestUnknownAPIPathIsNotFound(t *testing.T) {
+	h := newTestAPI(t, testDeps{})
+	req := httptest.NewRequest(http.MethodGet, "/v1/missing", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNotFound, rec.Code)
 }
 
 func TestMeUsesProfile(t *testing.T) {

@@ -50,7 +50,7 @@ Each TTL belongs to one kind of data. `BOT_TTL` is only the conversation FSM. Ex
 
 ## Run locally
 
-A new machine needs **Go 1.27** ([install](https://go.dev/dl/)), **Docker**, a Telegram account, and a bot token. Clone this repo and work from its root. Talk to the bot in a **private chat** (one user ↔ one bot). Keep a single process per token: two long-polling clients on the same token fight each other. Use a **dev BotFather token** locally; leave the production token on Railway.
+A new machine needs **Go 1.27** ([install](https://go.dev/dl/)), **Node 22**, **Docker**, a Telegram account, and a bot token. Clone this repo and work from its root. Talk to the bot in a **private chat** (one user ↔ one bot). Keep a single process per token: two long-polling clients on the same token fight each other. Use a **dev BotFather token** locally; leave the production token on Railway.
 
 ```bash
 git clone https://github.com/undochlorine/finbot.git
@@ -93,31 +93,33 @@ ENVFILE=.env go run ./cmd/bot
 
 ```bash
 docker compose up -d postgres redis
+make web
 ENVFILE=.env go run ./cmd/web
 ```
 
-Do not combine `make up` and `go run ./cmd/bot` with the same `BOT_TOKEN`. `cmd/web` does not long-poll Telegram.
+Do not combine `make up` and `go run ./cmd/bot` with the same `BOT_TOKEN`. `cmd/web` does not long-poll Telegram. `make up` builds the Mini App inside the image. Host `go run ./cmd/web` needs `make web` first so the shell is embedded.
 
-### Local Mini App HTTP
+### Local Mini App
 
-Until the Mini App shell ships, `GET /` is a placeholder page. Browser development of authenticated calls can use mock `initData` later. Telegram Desktop and a phone need **HTTPS**.
+`GET /` on `WEB_PUBLIC_URL` is the Mini App shell. A normal browser has no Telegram `initData`, so the shell shows a plain sign-in error and no ledger data. Vite development (`cd web && npm run dev`, with `cmd/web` already on port `8080`) may use mock `initData`. The production build talks to real Telegram.
 
 On this machine, after `make up`:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
+curl -i http://127.0.0.1:8080/
 curl -i http://127.0.0.1:8080/v1/me
 ```
 
-`/health` returns `200` and body `ok`. `/v1/me` without `Authorization` returns `401`.
+`/health` returns `200` and body `ok`. `/` returns the Mini App HTML. `/v1/me` without `Authorization` returns `401`.
 
-To open the same process from Telegram or a phone, use the **dev** HTTPS URL (below) or a tunnel to port `8080`:
+Telegram Desktop and a phone need **HTTPS**. Tunnel port `8080`:
 
 ```bash
 cloudflared tunnel --url http://127.0.0.1:8080
 ```
 
-Copy the printed `https://….trycloudflare.com` origin. A phone browser can open `/health` on that origin. Keep the production bot on the production web URL.
+Copy the printed `https://….trycloudflare.com` origin into `WEB_PUBLIC_URL`. On that local bot in BotFather, set the Main Mini App and the menu button to that origin. Then open the bot in Telegram and launch the Mini App. Keep the production bot on the production web URL.
 
 ### 4. Open Telegram
 
@@ -156,13 +158,14 @@ Conversation FSM lives in Redis at `REDIS_URL` (JSON blob, sliding TTL from `BOT
 ## Tests and lint
 
 ```bash
-make test-unit          # domain, service (mocks), config, cache, clock, telegram wiring, cmd/bot
+make web                # Svelte Mini App → internal/webui/dist
+make test-unit          # frontend Vitest, then Go unit tests
 make test-integration   # Postgres + Redis adapters (needs Compose)
 make test               # both
 make lint               # golangci-lint using .golangci.yaml
 ```
 
-Postgres and Redis adapter tests are tagged `//go:build integration` so they are not part of `make test-unit`. Unit tests do not need Postgres or Redis.
+Postgres and Redis adapter tests are tagged `//go:build integration` so they are not part of `make test-unit`. Unit tests do not need Postgres or Redis. `make test-unit` needs Node 22.
 
 Local Postgres and Redis for adapter tests (bot container not required):
 
@@ -273,10 +276,11 @@ Push to `master`/`main` runs tests only. To deploy: **Actions → CI → Run wor
 
 After a `dev` deploy:
 
-1. Phone browser: open the `dev` `WEB_PUBLIC_URL`. The placeholder page loads over HTTPS.
+1. Phone browser: open the `dev` `WEB_PUBLIC_URL`. The Mini App shell loads over HTTPS and shows the sign-in error outside Telegram.
 2. `GET {WEB_PUBLIC_URL}/health` returns `200`.
 3. `GET {WEB_PUBLIC_URL}/v1/me` without auth returns `401`.
 4. The `dev` bot still answers `/start`.
+5. After BotFather points the staging bot at that URL, Telegram opens the shell full height.
 
 ### Logs
 

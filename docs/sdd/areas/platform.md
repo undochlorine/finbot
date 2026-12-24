@@ -33,9 +33,9 @@ Operator-tunable durations and limits are env vars with `envDefault` on the stru
 
 ## Docker
 
-`Dockerfile` exists (multi-stage). It builds `/app/bot` and `/app/web`. Image `ENTRYPOINT` stays `/app/bot`. It does not store Postgres or Redis on a local volume; pass `DATABASE_URL` and `REDIS_URL` at run time.
+`Dockerfile` exists (multi-stage). It builds the Mini App frontend, then `/app/bot` and `/app/web`. Image `ENTRYPOINT` stays `/app/bot`. It does not store Postgres or Redis on a local volume; pass `DATABASE_URL` and `REDIS_URL` at run time.
 
-`cmd/web` opens Postgres, Redis, FX, and `service.New`, same as `cmd/bot`. It listens on `HTTP_ADDR` (or `:$PORT` when Railway sets `PORT`) and serves `/v1`, `/health`, and a placeholder `/` until the Mini App shell (`4.23.5`). It does not long-poll Telegram. `cmd/bot` stays the only `getUpdates` consumer. Two pollers on the same token are still forbidden.
+`cmd/web` opens Postgres, Redis, FX, and `service.New`, same as `cmd/bot`. It listens on `HTTP_ADDR` (or `:$PORT` when Railway sets `PORT`) and serves `/v1`, `/health`, and the Mini App shell at `/` (`WEB_PUBLIC_URL`). `make web` builds the Svelte app into `internal/webui/dist`, which `cmd/web` embeds. It does not long-poll Telegram. `cmd/bot` stays the only `getUpdates` consumer. Two pollers on the same token are still forbidden.
 
 Local Compose: [`docker-compose.yml`](../../../docker-compose.yml) — `postgres:16`, `redis:7-alpine`, `bot`, and `web` (same Dockerfile, entrypoint `/app/web`, host port `8080`). Postgres/Redis healthchecks and credentials are unchanged (local/CI only). Both app services wait until Postgres and Redis are healthy, then get Compose-internal URLs (`postgres:5432`, `redis:6379`) plus `${BOT_TOKEN}` and optional vars from the project `.env`. Host ports `5432`/`6379` stay published for adapter tests and `ENVFILE=.env go run ./cmd/bot` or `./cmd/web`. `make up` is `docker compose up --build -d`. CI does **not** run Compose. Compose is not production.
 
@@ -51,7 +51,7 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Runs on push t
 
 | Job | What |
 | --- | --- |
-| `unit:test` | `make test-unit` (no Postgres, no Redis) |
+| `unit:test` | `make test-unit` (frontend Vitest, then Go; no Postgres, no Redis). Job installs Node 22 |
 | `lint` | golangci-lint (`v2.13`) with `.golangci.yaml` (includes `integration` build tags) |
 | `integration:test` | `make test-integration` — `go test -p 1` over `./internal/adapter/postgres/...`, `./internal/adapter/rediscache/...`, and `./internal/adapter/httpapi/...`. Packages run one at a time because Postgres and HTTP tests share `finbot_test` and both `TRUNCATE users`. Job provides `postgres:16` (`POSTGRES_DB=finbot_test`, `POSTGRES_TEST_URL`) and `redis:7-alpine` (`REDIS_TEST_URL`) **service containers** |
 | `common` | gate: succeeds only if the three jobs succeeded |
@@ -65,5 +65,4 @@ Branch protection should require `common`, not `deploy`. Human runbook: [`README
 | --- | --- |
 | Rate limit / replicas / partitioning | [`4.09`](../steps/4.09-load.md) |
 | Dashboards / metrics backend | [`4.17`](../steps/4.17-dashboards.md) |
-| Mini App shell | [`4.23.5`](../steps/4.23.5-miniapp-shell.md) |
 | `cmd/bot`, `cmd/worker`, `cmd/web` | [`4.21`](../steps/4.21-modular-binaries.md) |

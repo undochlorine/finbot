@@ -1,7 +1,8 @@
 .DS_Store
 .env
 bin/
-dist/
+/dist/
+web/node_modules/
 *.exe
 .idea/
 .vscode/
