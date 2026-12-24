@@ -85,6 +85,8 @@ Travelling $240.00 -> $490.00
 Live $40.00 -> $20.00
 ```
 
+**Inactivity warning:** the background job sends `InactivityWarning` from the user's catalog (`en` / `ru` / `uk` / `md`). Any later user message resets the inactivity clock. After the remaining 25% of `INACTIVITY_TTL` with no activity, that user's data is deleted.
+
 **Release notes:** the only text is `internal/release/note.md`. On startup a background pass loads every user and sends the block for that user's locale (`en`, `ru`, `uk`, `md`), or the English block when the locale is empty or missing. A failed send is logged and is not retried. The pass does not record recipients. The same file text is not sent on a later start; a changed file is sent to everyone again. `RELEASE_NOTE=ignore` or `RELEASE_NOTE=off` sends nothing. A file whose whole text is `ignore`, `off`, or empty also sends nothing. Blank or unset `RELEASE_NOTE` sends the file.
 
 Card shape, catalogs `en`, `ru`, `uk`, `md`:

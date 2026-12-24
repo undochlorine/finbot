@@ -27,7 +27,7 @@ func NewUserRepository(db *sql.DB) *UserRepository {
 func (r *UserRepository) Get(ctx context.Context, userID domain.UserID) (domain.User, error) {
 	row := conn(ctx, r.db).QueryRowContext(ctx, `
 		SELECT telegram_id, username, last_activity_at, plan, trial_ends_at, discount_percent,
-		       locale, referred_by, last_currency, created_at, updated_at
+		       locale, referred_by, last_currency, inactivity_warned_at, created_at, updated_at
 		FROM users
 		WHERE telegram_id = $1`, userID)
 	user, err := scanUser(row)
@@ -49,7 +49,8 @@ func (r *UserRepository) Upsert(ctx context.Context, user domain.User) (domain.U
 		ON CONFLICT (telegram_id) DO UPDATE SET
 			username = excluded.username,
 			last_activity_at = excluded.last_activity_at,
-			updated_at = excluded.updated_at`,
+			updated_at = excluded.updated_at,
+			inactivity_warned_at = NULL`,
 		user.TelegramID,
 		user.Username,
 		utcTime(user.LastActivityAt),
@@ -70,7 +71,7 @@ func (r *UserRepository) Upsert(ctx context.Context, user domain.User) (domain.U
 func (r *UserRepository) TouchActivity(ctx context.Context, userID domain.UserID, at time.Time) error {
 	res, err := conn(ctx, r.db).ExecContext(ctx, `
 		UPDATE users
-		SET last_activity_at = $1, updated_at = $2
+		SET last_activity_at = $1, updated_at = $2, inactivity_warned_at = NULL
 		WHERE telegram_id = $3`, utcTime(at), utcTime(at), userID)
 	if err != nil {
 		return fmt.Errorf("touch activity: %w", err)
@@ -200,16 +201,87 @@ func (r *UserRepository) ClaimRelease(ctx context.Context, bodySHA string, at ti
 	return n == 1, nil
 }
 
-func scanUser(row *sql.Row) (domain.User, error) {
+func (r *UserRepository) ListDue(ctx context.Context, warnBefore time.Time) (out []domain.User, err error) {
+	rows, err := conn(ctx, r.db).QueryContext(ctx, `
+		SELECT telegram_id, username, last_activity_at, plan, trial_ends_at, discount_percent,
+		       locale, referred_by, last_currency, inactivity_warned_at, created_at, updated_at
+		FROM users
+		WHERE last_activity_at < $1
+		ORDER BY telegram_id`, utcTime(warnBefore))
+	if err != nil {
+		return nil, fmt.Errorf("list due users: %w", err)
+	}
+	defer func() {
+		if cerr := rows.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("list due users close: %w", cerr)
+		}
+	}()
+	out = make([]domain.User, 0)
+	for rows.Next() {
+		user, scanErr := scanUser(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, user)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("list due users: %w", err)
+	}
+	return out, nil
+}
+
+func (r *UserRepository) MarkWarned(ctx context.Context, userID domain.UserID, at time.Time) error {
+	res, err := conn(ctx, r.db).ExecContext(ctx, `
+		UPDATE users
+		SET inactivity_warned_at = $1, updated_at = $1
+		WHERE telegram_id = $2`, utcTime(at), userID)
+	if err != nil {
+		return fmt.Errorf("mark warned: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("mark warned rows: %w", err)
+	}
+	if n == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *UserRepository) DeleteInactive(
+	ctx context.Context,
+	userID domain.UserID,
+	warnedBefore time.Time,
+) (bool, error) {
+	res, err := conn(ctx, r.db).ExecContext(ctx, `
+		DELETE FROM users
+		WHERE telegram_id = $1
+		  AND plan <> $2
+		  AND inactivity_warned_at IS NOT NULL
+		  AND inactivity_warned_at <= $3
+		  AND inactivity_warned_at >= last_activity_at`,
+		userID, domain.PlanPaid, utcTime(warnedBefore))
+	if err != nil {
+		return false, fmt.Errorf("delete inactive: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("delete inactive rows: %w", err)
+	}
+	return n == 1, nil
+}
+
+func scanUser(row rowScanner) (domain.User, error) {
 	var (
 		u          domain.User
 		username   sql.NullString
 		discount   sql.NullInt64
 		referredBy sql.NullInt64
+		warnedAt   sql.NullTime
 	)
 	err := row.Scan(
 		&u.TelegramID, &username, &u.LastActivityAt, &u.Plan, &u.TrialEndsAt, &discount,
-		&u.Locale, &referredBy, &u.LastCurrency, &u.CreatedAt, &u.UpdatedAt,
+		&u.Locale, &referredBy, &u.LastCurrency, &warnedAt, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
 		return domain.User{}, fmt.Errorf("scan user: %w", err)
@@ -217,6 +289,7 @@ func scanUser(row *sql.Row) (domain.User, error) {
 	u.Username = username.String
 	u.DiscountPercent = intPtr(discount)
 	u.ReferredBy = userIDPtr(referredBy)
+	u.InactivityWarnedAt = timePtr(warnedAt)
 	u.LastActivityAt = utcTime(u.LastActivityAt)
 	u.TrialEndsAt = utcTime(u.TrialEndsAt)
 	u.CreatedAt = utcTime(u.CreatedAt)

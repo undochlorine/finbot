@@ -82,6 +82,14 @@ func nullBankID(p *int64) sql.NullInt64 {
 	return sql.NullInt64{Int64: *p, Valid: true}
 }
 
+func timePtr(n sql.NullTime) *time.Time {
+	if !n.Valid {
+		return nil
+	}
+	v := utcTime(n.Time)
+	return &v
+}
+
 func utcTime(t time.Time) time.Time {
 	return t.UTC()
 }

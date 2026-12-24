@@ -7,6 +7,7 @@ type UserID int64
 const (
 	PlanTrial = "trial"
 	PlanFree  = "free"
+	PlanPaid  = "paid"
 	LocaleEN  = "en"
 	LocaleRU  = "ru"
 	LocaleUK  = "uk"
@@ -28,15 +29,20 @@ type ReleaseRecipient struct {
 }
 
 type User struct {
-	TelegramID      UserID
-	Username        string
-	LastActivityAt  time.Time
-	Plan            string
-	TrialEndsAt     time.Time
-	DiscountPercent *int
-	Locale          string
-	ReferredBy      *UserID
-	LastCurrency    string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	TelegramID         UserID
+	Username           string
+	LastActivityAt     time.Time
+	Plan               string
+	TrialEndsAt        time.Time
+	DiscountPercent    *int
+	Locale             string
+	ReferredBy         *UserID
+	LastCurrency       string
+	InactivityWarnedAt *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+func (u User) CurrentlyPaying() bool {
+	return u.Plan == PlanPaid
 }

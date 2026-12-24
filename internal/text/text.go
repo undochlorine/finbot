@@ -109,6 +109,7 @@ type Catalog struct {
 	AutomationRanFmt              string
 	AutomationRunCancelled        string
 	AutomationOutOfDate           string
+	InactivityWarning             string
 }
 
 type LanguageOption struct {
