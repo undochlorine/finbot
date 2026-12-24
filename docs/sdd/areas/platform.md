@@ -52,7 +52,7 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Runs on push t
 | --- | --- |
 | `unit:test` | `make test-unit` (no Postgres, no Redis) |
 | `lint` | golangci-lint (`v2.13`) with `.golangci.yaml` (includes `integration` build tags) |
-| `integration:test` | `make test-integration` — `./internal/adapter/postgres/...`, `./internal/adapter/rediscache/...`, and `./internal/adapter/httpapi/...`. Job provides `postgres:16` (`POSTGRES_DB=finbot_test`, `POSTGRES_TEST_URL`) and `redis:7-alpine` (`REDIS_TEST_URL`) **service containers** |
+| `integration:test` | `make test-integration` — `go test -p 1` over `./internal/adapter/postgres/...`, `./internal/adapter/rediscache/...`, and `./internal/adapter/httpapi/...`. Packages run one at a time because Postgres and HTTP tests share `finbot_test` and both `TRUNCATE users`. Job provides `postgres:16` (`POSTGRES_DB=finbot_test`, `POSTGRES_TEST_URL`) and `redis:7-alpine` (`REDIS_TEST_URL`) **service containers** |
 | `common` | gate: succeeds only if the three jobs succeeded |
 | `deploy` | `needs: common`. **Manual only:** `workflow_dispatch` with input `deploy=true` on `master`/`main`. Never on push or pull_request. Railway CLI `railway up --ci`. Job-level `if` must not use `secrets`. Empty `RAILWAY_TOKEN` / `RAILWAY_SERVICE_ID` fails the job. Optional `RAILWAY_PROJECT_ID` / `RAILWAY_ENVIRONMENT` (omit both when using a project token). Tests still do not need `BOT_TOKEN` |
 
