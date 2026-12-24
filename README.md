@@ -42,7 +42,7 @@ The bot keeps slash commands and results (`Added 100 to "Travelling"…`, `/bank
 | `WEBAPP_AUTH_TTL` | no | `24h` | Max age of Mini App `initData` `auth_date`. Must be `> 0`. Do not reuse `BOT_TTL`. |
 | `WEBAPP_IDEMPOTENCY_TTL` | no | `24h` | How long a mutating HTTP `Idempotency-Key` is remembered. Must be `> 0`. |
 | `HTTP_ADDR` | no | `:8080` | Listen address for `cmd/web`. When Railway sets `PORT`, `cmd/web` binds `:$PORT`. |
-| `WEB_PUBLIC_URL` | no | empty | Mini App origin (`http` or `https`, host only, no path). Local Compose default: `http://127.0.0.1:8080`. Staging and production each use that environment's public HTTPS URL. |
+| `WEB_PUBLIC_URL` | no | empty | Mini App origin (`http` or `https`, host only, no path). Local Compose default: `http://127.0.0.1:8080`. Railway `dev` and production each use that environment's public HTTPS URL. |
 
 Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`. Compose reads `.env` for `${BOT_TOKEN}` interpolation; the bot and web containers get in-network `DATABASE_URL` / `REDIS_URL` from `docker-compose.yml`, not the host URLs in `.env`.
 
@@ -111,13 +111,13 @@ curl -i http://127.0.0.1:8080/v1/me
 
 `/health` returns `200` and body `ok`. `/v1/me` without `Authorization` returns `401`.
 
-To open the same process from Telegram or a phone, use the **staging** HTTPS URL (below) or a tunnel to port `8080`:
+To open the same process from Telegram or a phone, use the **dev** HTTPS URL (below) or a tunnel to port `8080`:
 
 ```bash
 cloudflared tunnel --url http://127.0.0.1:8080
 ```
 
-Copy the printed `https://….trycloudflare.com` origin. A phone browser can open `/health` on that origin. Do not point the production bot at a tunnel or at the staging URL.
+Copy the printed `https://….trycloudflare.com` origin. A phone browser can open `/health` on that origin. Keep the production bot on the production web URL.
 
 ### 4. Open Telegram
 
@@ -199,10 +199,10 @@ Secrets:
 | `RAILWAY_WEB_SERVICE_ID` | production | Production Mini App web service id |
 | `RAILWAY_PROJECT_ID` | if the CLI asks | Production project id |
 | `RAILWAY_ENVIRONMENT` | if the CLI asks | Production environment name or id |
-| `RAILWAY_STAGING_TOKEN` | staging | Railway **project token** created **in the staging environment** (not an account API token, not the production token) |
-| `RAILWAY_STAGING_SERVICE_ID` | staging | Staging bot worker service id |
-| `RAILWAY_STAGING_WEB_SERVICE_ID` | staging | Staging Mini App web service id |
-| `RAILWAY_STAGING_PROJECT_ID` | if the CLI asks | Staging project id. Leave unset with a project token |
+| `RAILWAY_STAGING_TOKEN` | staging | Railway **project token** created in the **`dev`** environment (not an account API token, not the production token) |
+| `RAILWAY_STAGING_SERVICE_ID` | staging | `dev` bot worker service id |
+| `RAILWAY_STAGING_WEB_SERVICE_ID` | staging | `dev` Mini App web service id |
+| `RAILWAY_STAGING_PROJECT_ID` | if the CLI asks | Project id. Leave unset with a project token |
 
 Do not put production URLs or tokens in git. Branch protection should require **`common`**, not `deploy`, so empty secrets do not block merges.
 
@@ -225,7 +225,7 @@ Optional, after the first green run (status check names only appear then):
 
 ## Production (Railway)
 
-Host is **Railway Hobby**. Each environment (**staging** and **production**) has:
+Host is **Railway Hobby**. Each environment (**`dev`** and **production**) has:
 
 | Service | Role | Public URL |
 | --- | --- | --- |
@@ -234,7 +234,7 @@ Host is **Railway Hobby**. Each environment (**staging** and **production**) has
 | Postgres | System of record | private plugin URL |
 | Redis | FSM and HTTP idempotency | private plugin URL |
 
-Staging bot + staging web URL. Production bot + production web URL. Do not point the production bot at the staging URL. Two long-poll processes on the same bot token fight each other. Deploys stop the old container then start the new one (a short gap with no Telegram consumer is expected). Config in git: [`railway.toml`](railway.toml) (bot worker), [`railway.web.toml`](railway.web.toml) (web). New Railway services may ignore Config as Code; set the same values in the dashboard.
+The `dev` bot uses the `dev` web URL. The production bot uses the production web URL. GitHub Actions still labels the non-prod deploy **staging**; that choice ships Railway environment **`dev`**. Two long-poll processes on the same bot token fight each other. Deploys stop the old container then start the new one (a short gap with no Telegram consumer is expected). Config in git: [`railway.toml`](railway.toml) (bot worker), [`railway.web.toml`](railway.web.toml) (web). New Railway services may ignore Config as Code; set the same values in the dashboard.
 
 The web service start command is `/app/web`. The image `ENTRYPOINT` stays `/app/bot`. Health check path is `/health`. Railway injects `PORT`; `cmd/web` listens on `:$PORT` when `PORT` is set.
 
@@ -244,7 +244,7 @@ Set these on the Railway **bot** and **web** services in that environment. The a
 
 | Variable | Bot | Web | Notes |
 | --- | --- | --- | --- |
-| `BOT_TOKEN` | yes | yes | Staging uses the **dev** BotFather token. Production uses the live token. |
+| `BOT_TOKEN` | yes | yes | Railway `dev` uses the **dev** BotFather token. Production uses the live token. |
 | `DATABASE_URL` | yes | yes | Private Postgres URL. Use TLS (`sslmode=require` or the vendor URL as issued) |
 | `REDIS_URL` | yes | yes | Private Redis URL (`redis://` or `rediss://`, or the vendor URL as issued) |
 | `WEB_PUBLIC_URL` | no | yes | That environment's public HTTPS origin, no path |
@@ -271,12 +271,12 @@ Push to `master`/`main` runs tests only. To deploy: **Actions → CI → Run wor
 
 ### Smoke
 
-After a staging deploy:
+After a `dev` deploy:
 
-1. Phone browser: open the staging `WEB_PUBLIC_URL`. The placeholder page loads over HTTPS.
+1. Phone browser: open the `dev` `WEB_PUBLIC_URL`. The placeholder page loads over HTTPS.
 2. `GET {WEB_PUBLIC_URL}/health` returns `200`.
 3. `GET {WEB_PUBLIC_URL}/v1/me` without auth returns `401`.
-4. Staging bot still answers `/start`.
+4. The `dev` bot still answers `/start`.
 
 ### Logs
 

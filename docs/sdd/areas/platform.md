@@ -23,7 +23,8 @@ Human run/CI checklist is canonical in [`README.md`](../../../README.md). This f
 | `REDIS_TEST_URL` | no | Compose Redis URL in tests | `rediscache` integration tests. Unreachable Redis **fails** (does not skip) |
 | `WEBAPP_AUTH_TTL` | no | `24h` | Max age of Mini App `initData` `auth_date`. Must be `> 0`. Do not reuse `BOT_TTL` |
 | `WEBAPP_IDEMPOTENCY_TTL` | no | `24h` | How long a mutating HTTP `Idempotency-Key` is remembered. Must be `> 0` |
-| `HTTP_ADDR` | no | `:8080` | Listen address for `cmd/web` |
+| `HTTP_ADDR` | no | `:8080` | Listen address for `cmd/web`. When Railway sets `PORT`, `cmd/web` binds `:$PORT` |
+| `WEB_PUBLIC_URL` | no | empty | Mini App origin (`http` or `https`, host only, no path). Local Compose default: `http://127.0.0.1:8080`. Each hosted environment uses that environment's public HTTPS URL |
 | `ENVFILE` | no | unset | Optional dotenv path for `config.ParseConfig`. Process env wins. Production does not set this |
 
 Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`.
@@ -34,13 +35,13 @@ Operator-tunable durations and limits are env vars with `envDefault` on the stru
 
 `Dockerfile` exists (multi-stage). It builds `/app/bot` and `/app/web`. Image `ENTRYPOINT` stays `/app/bot`. It does not store Postgres or Redis on a local volume; pass `DATABASE_URL` and `REDIS_URL` at run time.
 
-`cmd/web` opens Postgres, Redis, FX, and `service.New`, same as `cmd/bot`. It listens on `HTTP_ADDR` and serves `/v1`, `/health`, and a placeholder `/`. It does not long-poll Telegram. `cmd/bot` stays the only `getUpdates` consumer. Two pollers on the same token are still forbidden. Public HTTPS is `4.23.4`.
+`cmd/web` opens Postgres, Redis, FX, and `service.New`, same as `cmd/bot`. It listens on `HTTP_ADDR` (or `:$PORT` when Railway sets `PORT`) and serves `/v1`, `/health`, and a placeholder `/` until the Mini App shell (`4.23.5`). It does not long-poll Telegram. `cmd/bot` stays the only `getUpdates` consumer. Two pollers on the same token are still forbidden.
 
 Local Compose: [`docker-compose.yml`](../../../docker-compose.yml) — `postgres:16`, `redis:7-alpine`, `bot`, and `web` (same Dockerfile, entrypoint `/app/web`, host port `8080`). Postgres/Redis healthchecks and credentials are unchanged (local/CI only). Both app services wait until Postgres and Redis are healthy, then get Compose-internal URLs (`postgres:5432`, `redis:6379`) plus `${BOT_TOKEN}` and optional vars from the project `.env`. Host ports `5432`/`6379` stay published for adapter tests and `ENVFILE=.env go run ./cmd/bot` or `./cmd/web`. `make up` is `docker compose up --build -d`. CI does **not** run Compose. Compose is not production.
 
 ## Hosting
 
-Production is live on Railway Hobby: one **worker** (not a web service), replica **1**, sleep off, no public domain. [`railway.toml`](../../../railway.toml) is the in-repo contract (Docker builder, image `ENTRYPOINT`, restart on failure, stop-then-start). Railway Config as Code may be ignored for new services; set the dashboard equivalents. Hosted `DATABASE_URL` should use TLS (`sslmode=require` or the vendor URL). App uses **private** plugin URLs. Two long-poll processes on the same bot token fight. Railway GitHub auto-deploy must stay **off**; Actions is the only deployer, and **deploy is manual** (`workflow_dispatch` + Deploy checkbox, `master`/`main` only, still `needs: common`). Distroless image has no shell — use deployment logs, not Railway Console.
+Railway Hobby has two environments: **`dev`** and **production**. Each has a **bot** worker and a **web** service, plus Postgres and Redis. The bot stays replica **1**, sleep off, no public domain. The web service runs `/app/web`, replica **1**, sleep off, public HTTPS. Image `ENTRYPOINT` stays `/app/bot`. [`railway.toml`](../../../railway.toml) is the bot contract; [`railway.web.toml`](../../../railway.web.toml) is the web contract (start `/app/web`, health check `/health`). Railway Config as Code may be ignored for new services; set the dashboard equivalents. Hosted `DATABASE_URL` should use TLS (`sslmode=require` or the vendor URL). App uses **private** plugin URLs. `BOT_TOKEN` on web is required for Mini App `initData` checks and must match that environment's bot. `WEB_PUBLIC_URL` is that environment's HTTPS origin. The `dev` bot uses the `dev` web URL; the production bot uses the production web URL. Two long-poll processes on the same bot token fight. Railway GitHub auto-deploy must stay **off**; Actions is the only deployer, and **deploy is manual** (`workflow_dispatch` + Deploy checkbox, `master`/`main` only, still `needs: common`). Distroless image has no shell — use deployment logs, not Railway Console.
 
 Postgres is the system of record for users, banks, and operations. Rows have **no TTL**; pool `ConnMaxLifetime` / statement timeouts are connection limits, not data expiry. An in-process job (`internal/inactivity`) warns and then deletes inactive users; see [`billing.md`](billing.md). Redis FSM is expendable (`BOT_TTL`, default `1h`).
 
@@ -54,7 +55,7 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Runs on push t
 | `lint` | golangci-lint (`v2.13`) with `.golangci.yaml` (includes `integration` build tags) |
 | `integration:test` | `make test-integration` — `go test -p 1` over `./internal/adapter/postgres/...`, `./internal/adapter/rediscache/...`, and `./internal/adapter/httpapi/...`. Packages run one at a time because Postgres and HTTP tests share `finbot_test` and both `TRUNCATE users`. Job provides `postgres:16` (`POSTGRES_DB=finbot_test`, `POSTGRES_TEST_URL`) and `redis:7-alpine` (`REDIS_TEST_URL`) **service containers** |
 | `common` | gate: succeeds only if the three jobs succeeded |
-| `deploy` | `needs: common`. **Manual only:** `workflow_dispatch` with input `deploy=true` on `master`/`main`. Never on push or pull_request. Railway CLI `railway up --ci`. Job-level `if` must not use `secrets`. Empty `RAILWAY_TOKEN` / `RAILWAY_SERVICE_ID` fails the job. Optional `RAILWAY_PROJECT_ID` / `RAILWAY_ENVIRONMENT` (omit both when using a project token). Tests still do not need `BOT_TOKEN` |
+| `deploy` | `needs: common`. **Manual only:** `workflow_dispatch` with input `deploy=true` on `master`/`main`. Choose `staging` or `production`. Never on push or pull_request. Railway CLI `railway up --ci` for that environment's bot service and web service. Job-level `if` must not use `secrets`. Production uses `RAILWAY_TOKEN` / `RAILWAY_SERVICE_ID` / `RAILWAY_WEB_SERVICE_ID`. The Actions `staging` choice deploys Railway environment **`dev`** with `RAILWAY_STAGING_TOKEN` / `RAILWAY_STAGING_SERVICE_ID` / `RAILWAY_STAGING_WEB_SERVICE_ID`. Empty token or service id for the chosen environment fails the job. Use a **project token** created in that environment. Omit `RAILWAY_PROJECT_ID` / `RAILWAY_ENVIRONMENT` with a project token; passing `--environment` makes Railway reject the token. Tests still do not need `BOT_TOKEN` |
 
 Branch protection should require `common`, not `deploy`. Human runbook: [`README.md`](../../../README.md).
 
@@ -64,5 +65,5 @@ Branch protection should require `common`, not `deploy`. Human runbook: [`README
 | --- | --- |
 | Rate limit / replicas / partitioning | [`4.09`](../steps/4.09-load.md) |
 | Dashboards / metrics backend | [`4.17`](../steps/4.17-dashboards.md) |
-| Mini App public HTTPS | [`4.23.4`](../steps/4.23.4-web-hosting.md) |
+| Mini App shell | [`4.23.5`](../steps/4.23.5-miniapp-shell.md) |
 | `cmd/bot`, `cmd/worker`, `cmd/web` | [`4.21`](../steps/4.21-modular-binaries.md) |
