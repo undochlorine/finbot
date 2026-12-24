@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"finbot/internal/adapter/fx"
+	"finbot/internal/adapter/httpapi"
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/adapter/telegram"
@@ -97,6 +98,11 @@ func TestParseConfig(t *testing.T) {
 					TTL:      "48h",
 					Interval: "24h",
 				},
+				WebApp: httpapi.AuthConfig{
+					AuthTTL:        "24h",
+					IdempotencyTTL: "24h",
+				},
+				HTTP: httpapi.ListenConfig{Addr: ":8080"},
 				Service: service.Config{
 					Trial:   service.TrialConfig{Duration: "24h"},
 					Default: service.DefaultConfig{Currency: "EUR"},
@@ -378,6 +384,40 @@ func TestParseConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "blank web public url",
+			env: map[string]string{
+				"BOT_TOKEN":      "tok",
+				"DATABASE_URL":   testDatabaseURL,
+				"REDIS_URL":      testRedisURL,
+				"WEB_PUBLIC_URL": "  ",
+			},
+			want: validCfg("tok", testDatabaseURL, testRedisURL),
+		},
+		{
+			name: "web public url origin",
+			env: map[string]string{
+				"BOT_TOKEN":      "tok",
+				"DATABASE_URL":   testDatabaseURL,
+				"REDIS_URL":      testRedisURL,
+				"WEB_PUBLIC_URL": "https://finbot-staging.up.railway.app/",
+			},
+			want: func() Config {
+				cfg := validCfg("tok", testDatabaseURL, testRedisURL)
+				cfg.Web.URL = "https://finbot-staging.up.railway.app"
+				return cfg
+			}(),
+		},
+		{
+			name: "web public url path rejected",
+			env: map[string]string{
+				"BOT_TOKEN":      "tok",
+				"DATABASE_URL":   testDatabaseURL,
+				"REDIS_URL":      testRedisURL,
+				"WEB_PUBLIC_URL": "https://finbot-staging.up.railway.app/app",
+			},
+			wantErr: true,
+		},
+		{
 			name: "fx cache shorter than fresh rejected",
 			env: map[string]string{
 				"BOT_TOKEN":    "tok",
@@ -500,6 +540,11 @@ func validCfg(token, databaseURL, redisURL string) Config {
 			TTL:      "2880h",
 			Interval: "168h",
 		},
+		WebApp: httpapi.AuthConfig{
+			AuthTTL:        "24h",
+			IdempotencyTTL: "24h",
+		},
+		HTTP: httpapi.ListenConfig{Addr: ":8080"},
 		Service: service.Config{
 			Trial:   service.TrialConfig{Duration: "168h"},
 			Default: service.DefaultConfig{Currency: "USD"},
@@ -524,6 +569,10 @@ func resetParseEnv(t *testing.T) {
 	t.Setenv("RELEASE_NOTE", "")
 	t.Setenv("INACTIVITY_TTL", "")
 	t.Setenv("INACTIVITY_INTERVAL", "")
+	t.Setenv("WEBAPP_AUTH_TTL", "")
+	t.Setenv("WEBAPP_IDEMPOTENCY_TTL", "")
+	t.Setenv("HTTP_ADDR", "")
+	t.Setenv("WEB_PUBLIC_URL", "")
 }
 
 func defaultFX() fx.Config {

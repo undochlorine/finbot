@@ -12,6 +12,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"finbot/internal/adapter/fx"
+	"finbot/internal/adapter/httpapi"
 	"finbot/internal/adapter/postgres"
 	"finbot/internal/adapter/rediscache"
 	"finbot/internal/adapter/telegram"
@@ -33,6 +34,9 @@ type Config struct {
 	FX         fx.Config            `envPrefix:"FX_"`
 	Release    ReleaseConfig        `envPrefix:"RELEASE_"`
 	Inactivity inactivity.Config    `envPrefix:"INACTIVITY_"`
+	WebApp     httpapi.AuthConfig   `envPrefix:"WEBAPP_"`
+	HTTP       httpapi.ListenConfig `envPrefix:"HTTP_"`
+	Web        httpapi.PublicConfig `envPrefix:"WEB_"`
 	Service    service.Config
 }
 
@@ -74,6 +78,9 @@ func (c *Config) ValidateWithContext(ctx context.Context) error {
 		c.FX.ValidateWithContext(ctx),
 		c.Release.ValidateWithContext(ctx),
 		c.Inactivity.ValidateWithContext(ctx),
+		c.WebApp.ValidateWithContext(ctx),
+		c.HTTP.ValidateWithContext(ctx),
+		c.Web.ValidateWithContext(ctx),
 		c.Service.ValidateWithContext(ctx),
 	} {
 		if err != nil {
@@ -141,6 +148,10 @@ func clearEmptyOptionalEnv() error {
 		"DEFAULT_CURRENCY",
 		"INACTIVITY_TTL",
 		"INACTIVITY_INTERVAL",
+		"WEBAPP_AUTH_TTL",
+		"WEBAPP_IDEMPOTENCY_TTL",
+		"HTTP_ADDR",
+		"WEB_PUBLIC_URL",
 	} {
 		if strings.TrimSpace(os.Getenv(key)) == "" {
 			if err := os.Unsetenv(key); err != nil {

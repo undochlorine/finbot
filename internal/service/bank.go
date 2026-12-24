@@ -44,6 +44,9 @@ func (s *Service) CreateBank(
 	if err != nil {
 		return domain.Bank{}, fmt.Errorf("currency: %w", err)
 	}
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Bank{}, err
+	}
 
 	_, err = s.banks.GetByName(ctx, userID, name)
 	if err == nil {
@@ -138,6 +141,9 @@ func (s *Service) Set(
 }
 
 func (s *Service) Delete(ctx context.Context, userID domain.UserID, bankID int64) error {
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return err
+	}
 	if err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		bank, err := s.banks.GetByID(ctx, userID, bankID)
 		if err != nil {
@@ -219,6 +225,9 @@ func groupedTotals(rows []domain.CurrencyTotal) []domain.CurrencyTotal {
 }
 
 func (s *Service) Toggle(ctx context.Context, userID domain.UserID, bankID int64) (domain.Bank, error) {
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Bank{}, err
+	}
 	bank, err := s.banks.GetByID(ctx, userID, bankID)
 	if err != nil {
 		return domain.Bank{}, fmt.Errorf("get bank: %w", err)
@@ -231,6 +240,9 @@ func (s *Service) Rename(ctx context.Context, userID domain.UserID, bankID int64
 	newName = strings.TrimSpace(newName)
 	if _, err := domain.NormalizeBankName(newName); err != nil {
 		return domain.Bank{}, fmt.Errorf("bank name: %w", err)
+	}
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Bank{}, err
 	}
 
 	var updated domain.Bank

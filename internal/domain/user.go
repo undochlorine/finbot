@@ -46,3 +46,12 @@ type User struct {
 func (u User) CurrentlyPaying() bool {
 	return u.Plan == PlanPaid
 }
+
+type Profile struct {
+	Locale          string
+	LastCurrency    string
+	Plan            string
+	TrialEndsAt     time.Time
+	DiscountPercent *int
+	Access          Access
+}

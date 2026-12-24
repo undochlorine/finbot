@@ -13,6 +13,7 @@ type UserRepository interface {
 	// locale, referred_by, and last_currency are left unchanged. New users are inserted
 	// with an empty locale until they pick one. last_currency stays the column default.
 	Upsert(ctx context.Context, user domain.User) (domain.User, error)
+	Get(ctx context.Context, userID domain.UserID) (domain.User, error)
 	TouchActivity(ctx context.Context, userID domain.UserID, at time.Time) error
 	SetReferredByIfEmpty(ctx context.Context, userID, referredBy domain.UserID) error
 	SetLocale(ctx context.Context, userID domain.UserID, locale string, at time.Time) error
@@ -20,6 +21,8 @@ type UserRepository interface {
 	SetLastCurrency(ctx context.Context, userID domain.UserID, code string, at time.Time) error
 }
 
+// UpsertUser is the activity write for a seen Telegram user.
+// Every client entry path must call it: chat middleware today, HTTP in 4.23.3.
 func (s *Service) UpsertUser(ctx context.Context, userID domain.UserID, username string) (domain.User, error) {
 	now := s.clock.Now()
 	user, err := s.users.Upsert(ctx, domain.User{

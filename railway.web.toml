@@ -1,0 +1,18 @@
+# Public Mini App HTTP service. Replica count is 1. Sleep stays off.
+# Generate a public domain. TLS is Railway's HTTPS terminator.
+# Start command is /app/web: the image ENTRYPOINT remains /app/bot for the worker.
+# Railway Config as Code may be ignored for new services; set the dashboard equivalents.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "/app/web"
+healthcheckPath = "/health"
+healthcheckTimeout = 30
+numReplicas = 1
+sleepApplication = false
+restartPolicyType = "ON_FAILURE"
+overlapSeconds = 0
+drainingSeconds = 30

@@ -41,6 +41,9 @@ func (s *Service) CreateAutomation(
 	if err != nil {
 		return domain.Automation{}, err
 	}
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Automation{}, err
+	}
 
 	now := s.clock.Now()
 	var created domain.Automation
@@ -82,6 +85,9 @@ func (s *Service) ResetAutomation(
 	if err != nil {
 		return domain.Automation{}, err
 	}
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Automation{}, err
+	}
 
 	now := s.clock.Now()
 	var updated domain.Automation
@@ -104,6 +110,9 @@ func (s *Service) ResetAutomation(
 }
 
 func (s *Service) DeleteAutomation(ctx context.Context, userID domain.UserID, automationID int64) error {
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return err
+	}
 	if err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		if err := s.automations.Delete(ctx, userID, automationID); err != nil {
 			return fmt.Errorf("delete automation: %w", err)
@@ -152,6 +161,9 @@ func (s *Service) Run(
 	userID domain.UserID,
 	automationID int64,
 ) (domain.Automation, []domain.AutomationResult, error) {
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Automation{}, nil, err
+	}
 	var ran domain.Automation
 	var results []domain.AutomationResult
 	if err := s.tx.InTx(ctx, func(ctx context.Context) error {

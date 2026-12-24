@@ -45,6 +45,9 @@ func (s *Service) Transfer(
 	if err != nil {
 		return domain.Bank{}, domain.Bank{}, err
 	}
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Bank{}, domain.Bank{}, err
+	}
 	if source == dest {
 		return s.transferSame(ctx, userID, fromID, toID, source, amount)
 	}

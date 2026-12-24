@@ -1,0 +1,354 @@
+//go:build integration
+
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"finbot/internal/adapter/clock"
+	"finbot/internal/adapter/fx"
+	"finbot/internal/adapter/postgres"
+	"finbot/internal/adapter/rediscache"
+	"finbot/internal/domain"
+	"finbot/internal/service"
+)
+
+const (
+	defaultPostgresURL = "postgres://finbot:finbot@127.0.0.1:5432/finbot_test?sslmode=disable"
+	defaultRedisURL    = "redis://:finbot@127.0.0.1:6379/0"
+	userA              = domain.UserID(42)
+	userB              = domain.UserID(99)
+)
+
+func TestHTTPHealthOK(t *testing.T) {
+	api := startAPI(t)
+	resp := api.do(t, http.MethodGet, "/health", 0, "", nil)
+	require.Equal(t, http.StatusOK, resp.Status)
+	require.Equal(t, "ok", string(resp.Body))
+}
+
+func TestHTTPUnauthenticatedIs401(t *testing.T) {
+	api := startAPI(t)
+	resp := api.do(t, http.MethodGet, "/v1/banks", 0, "", nil)
+	require.Equal(t, http.StatusUnauthorized, resp.Status)
+}
+
+func TestHTTPCreateAddAndIsolation(t *testing.T) {
+	api := startAPI(t)
+
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, "create-1", map[string]any{
+		"name":             "Holiday",
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+	require.Equal(t, "Holiday", bank.Name)
+
+	added := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "add-1", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 1500,
+	})
+	require.Equal(t, http.StatusOK, added.Status)
+	require.NoError(t, json.Unmarshal(added.Body, &bank))
+	require.Equal(t, domain.Money(1500), bank.Balances[0].AmountCents)
+
+	replay := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "add-1", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 1500,
+	})
+	require.Equal(t, http.StatusOK, replay.Status)
+	require.JSONEq(t, string(added.Body), string(replay.Body))
+
+	listed := api.do(t, http.MethodGet, "/v1/banks", userA, "", nil)
+	require.Equal(t, http.StatusOK, listed.Status)
+	var banks banksBody
+	require.NoError(t, json.Unmarshal(listed.Body, &banks))
+	require.Len(t, banks.Banks, 1)
+	require.Equal(t, domain.Money(1500), banks.Banks[0].Balances[0].AmountCents)
+
+	hidden := api.do(t, http.MethodGet, fmt.Sprintf("/v1/banks/%d", bank.ID), userB, "", nil)
+	require.Equal(t, http.StatusNotFound, hidden.Status)
+	require.Equal(t, "bank_not_found", decodeCodeBytes(t, hidden.Body))
+
+	spent := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/spend", bank.ID), userA, "spend-1", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 500,
+	})
+	require.Equal(t, http.StatusOK, spent.Status)
+
+	set := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/set", bank.ID), userA, "set-1", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 2000,
+	})
+	require.Equal(t, http.StatusOK, set.Status)
+	require.NoError(t, json.Unmarshal(set.Body, &bank))
+	require.Equal(t, domain.Money(2000), bank.Balances[0].AmountCents)
+}
+
+func TestHTTPTransferQuoteMovedWritesNothing(t *testing.T) {
+	api := startAPI(t)
+	api.seedRates(t, map[string]string{"USD": "1", "UAH": "40"})
+
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, "fx-bank", map[string]any{
+		"name":             "Holiday",
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+
+	added := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "fx-add", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 10000,
+	})
+	require.Equal(t, http.StatusOK, added.Status)
+
+	quote := api.do(t, http.MethodPost, "/v1/transfers/quote", userA, "", map[string]any{
+		"from_bank_id":  bank.ID,
+		"from_currency": "USD",
+		"to_bank_id":    bank.ID,
+		"to_currency":   "UAH",
+		"amount_cents":  1000,
+	})
+	require.Equal(t, http.StatusOK, quote.Status)
+	var quoted quoteBody
+	require.NoError(t, json.Unmarshal(quote.Body, &quoted))
+	require.Equal(t, domain.Money(40000), quoted.DestCents)
+
+	api.seedRates(t, map[string]string{"USD": "1", "UAH": "41"})
+
+	moved := api.do(t, http.MethodPost, "/v1/transfers", userA, "fx-confirm", map[string]any{
+		"from_bank_id":         bank.ID,
+		"from_currency":        "USD",
+		"to_bank_id":           bank.ID,
+		"to_currency":          "UAH",
+		"amount_cents":         1000,
+		"confirmed_dest_cents": quoted.DestCents,
+	})
+	require.Equal(t, http.StatusConflict, moved.Status)
+	require.Equal(t, "quote_moved", decodeCodeBytes(t, moved.Body))
+
+	got := api.do(t, http.MethodGet, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "", nil)
+	require.Equal(t, http.StatusOK, got.Status)
+	require.NoError(t, json.Unmarshal(got.Body, &bank))
+	require.Len(t, bank.Balances, 1)
+	require.Equal(t, domain.CurrencyUSD, bank.Balances[0].Currency)
+	require.Equal(t, domain.Money(10000), bank.Balances[0].AmountCents)
+}
+
+func TestHTTPAutomationRun(t *testing.T) {
+	api := startAPI(t)
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, "auto-bank", map[string]any{
+		"name":             "Live",
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+
+	auto := api.do(t, http.MethodPost, "/v1/automations", userA, "auto-create", map[string]any{
+		"name": "Salary",
+		"steps": []map[string]any{{
+			"kind":         "add",
+			"bank_id":      bank.ID,
+			"currency":     "USD",
+			"amount_cents": 2500,
+		}},
+	})
+	require.Equal(t, http.StatusCreated, auto.Status)
+	var automation automationBody
+	require.NoError(t, json.Unmarshal(auto.Body, &automation))
+
+	ran := api.do(t, http.MethodPost, fmt.Sprintf("/v1/automations/%d/run", automation.ID), userA, "auto-run", nil)
+	require.Equal(t, http.StatusOK, ran.Status)
+
+	got := api.do(t, http.MethodGet, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "", nil)
+	require.NoError(t, json.Unmarshal(got.Body, &bank))
+	require.Equal(t, domain.Money(2500), bank.Balances[0].AmountCents)
+}
+
+func TestHTTPSameCurrencyTransfer(t *testing.T) {
+	api := startAPI(t)
+	from := createBankHTTP(t, api, "from-bank", "From")
+	to := createBankHTTP(t, api, "to-bank", "To")
+	added := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", from.ID), userA, "xfer-add", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 800,
+	})
+	require.Equal(t, http.StatusOK, added.Status)
+
+	moved := api.do(t, http.MethodPost, "/v1/transfers", userA, "xfer-1", map[string]any{
+		"from_bank_id":  from.ID,
+		"from_currency": "USD",
+		"to_bank_id":    to.ID,
+		"to_currency":   "USD",
+		"amount_cents":  300,
+	})
+	require.Equal(t, http.StatusOK, moved.Status)
+	var result transferResultBody
+	require.NoError(t, json.Unmarshal(moved.Body, &result))
+	require.Equal(t, domain.Money(500), result.From.Balances[0].AmountCents)
+	require.Equal(t, domain.Money(300), result.To.Balances[0].AmountCents)
+}
+
+type apiHarness struct {
+	handler http.Handler
+	cache   *rediscache.Cache
+	db      *sql.DB
+}
+
+type apiResponse struct {
+	Status int
+	Body   []byte
+}
+
+func startAPI(t *testing.T) *apiHarness {
+	t.Helper()
+	ctx := context.Background()
+	db, err := postgres.Open(ctx, postgresURL())
+	if err != nil {
+		t.Fatalf("open postgres: %v (start local Postgres with docker compose up -d)", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close postgres: %v", err)
+		}
+	})
+	if _, err := db.ExecContext(ctx, `TRUNCATE users RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	prefix := fmt.Sprintf(
+		"finbot:http:%s:%d:",
+		strings.ReplaceAll(t.Name(), "/", "_"),
+		time.Now().UnixNano(),
+	)
+	cache, err := rediscache.Open(ctx, redisURL(), prefix)
+	if err != nil {
+		t.Fatalf("open redis: %v (start local Redis with docker compose up -d)", err)
+	}
+	t.Cleanup(func() {
+		if err := cache.Close(); err != nil {
+			t.Errorf("close redis: %v", err)
+		}
+	})
+
+	rates, err := fx.New(fx.Config{FreshTTL: "1h", CacheTTL: "24h", HTTPTimeout: "3s"}, cache, http.DefaultClient)
+	require.NoError(t, err)
+	svc := service.New(
+		postgres.NewBankRepository(db),
+		postgres.NewAutomationRepository(db),
+		postgres.NewUserRepository(db),
+		postgres.NewOperationRepository(db),
+		postgres.NewTransactor(db),
+		clock.New(),
+		service.Config{
+			Trial:   service.TrialConfig{Duration: "168h"},
+			Default: service.DefaultConfig{Currency: "USD"},
+		},
+		rates,
+	)
+	api, err := New(Options{
+		Token:          testBotToken,
+		AuthTTL:        24 * time.Hour,
+		IdempotencyTTL: time.Hour,
+		Service:        svc,
+		Cache:          cache,
+		Clock:          clock.New(),
+	})
+	require.NoError(t, err)
+	return &apiHarness{handler: api.Handler(), cache: cache, db: db}
+}
+
+func (a *apiHarness) seedRates(t *testing.T, rates map[string]string) {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{
+		"fetched_at": time.Now().UTC().Format(time.RFC3339),
+		"rates":      rates,
+	})
+	require.NoError(t, err)
+	require.NoError(t, a.cache.Set(context.Background(), "fx:usd", raw, 24*time.Hour))
+}
+
+func (a *apiHarness) do(
+	t *testing.T,
+	method, path string,
+	userID domain.UserID,
+	idem string,
+	payload any,
+) apiResponse {
+	t.Helper()
+	var body io.Reader
+	if payload != nil {
+		raw, err := json.Marshal(payload)
+		require.NoError(t, err)
+		body = bytes.NewReader(raw)
+	}
+	req := httptest.NewRequest(method, path, body)
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if userID != 0 {
+		userJSON := fmt.Sprintf(`{"id":%d,"username":"u%d"}`, userID, userID)
+		req.Header.Set("Authorization", "tma "+signInitData(t, testBotToken, time.Now().UTC(), userJSON))
+	}
+	if idem != "" {
+		req.Header.Set("Idempotency-Key", idem)
+	}
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, req)
+	return apiResponse{Status: rec.Code, Body: rec.Body.Bytes()}
+}
+
+func createBankHTTP(t *testing.T, api *apiHarness, idem, name string) bankBody {
+	t.Helper()
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, idem, map[string]any{
+		"name":             name,
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+	return bank
+}
+
+func decodeCodeBytes(t *testing.T, body []byte) string {
+	t.Helper()
+	var payload struct {
+		Code string `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(body, &payload))
+	return payload.Code
+}
+
+func postgresURL() string {
+	if u := strings.TrimSpace(os.Getenv("POSTGRES_TEST_URL")); u != "" {
+		return u
+	}
+	return defaultPostgresURL
+}
+
+func redisURL() string {
+	if u := strings.TrimSpace(os.Getenv("REDIS_TEST_URL")); u != "" {
+		return u
+	}
+	return defaultRedisURL
+}

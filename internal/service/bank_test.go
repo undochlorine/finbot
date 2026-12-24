@@ -89,6 +89,7 @@ func TestCreateBank(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, banks, ops, clock, users := newBankSvc(t)
 			if tt.setup != nil {
+				allowAccess(users, clock, userA)
 				tt.setup(banks, users, clock)
 			}
 
@@ -121,11 +122,12 @@ func TestCreateBankDuplicate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, banks, _, _, users := newBankSvc(t)
+			svc, banks, _, clock, users := newBankSvc(t)
 			found := existing
 			if tt.dup == "подарки" {
 				found = sampleBank(userA, 1, "Подарки", 10000, true)
 			}
+			allowAccess(users, clock, userA)
 			banks.EXPECT().GetByName(ctx, userA, tt.dup).Return(found, nil)
 
 			_, err := svc.CreateBank(ctx, userA, tt.dup, false, domain.CurrencyUSD)
@@ -152,6 +154,7 @@ func TestCreateBankUsesArgumentNotConfig(t *testing.T) {
 	created := bareBank(userA, 1, "Holiday", true)
 	out := sampleBank(userA, 1, "Holiday", 0, true)
 	out.Balances = []domain.Balance{{Currency: "UAH", Amount: 0}}
+	allowAccess(users, clock, userA)
 	banks.EXPECT().GetByName(ctx, userA, "Holiday").Return(domain.Bank{}, domain.ErrBankNotFound)
 	clock.EXPECT().Now().Return(now)
 	banks.EXPECT().Create(ctx, userA, in).Return(created, nil)
@@ -308,7 +311,8 @@ func TestDelete(t *testing.T) {
 	bank := sampleBank(userA, 1, "Live", 10000, true)
 
 	t.Run("removes bank and appends delete", func(t *testing.T) {
-		svc, banks, ops, clock, _ := newBankSvc(t)
+		svc, banks, ops, clock, users := newBankSvc(t)
+		allowAccess(users, clock, userA)
 		banks.EXPECT().GetByID(ctx, userA, bank.ID).Return(bank, nil)
 		clock.EXPECT().Now().Return(now)
 		ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationDelete, 0, bank.ID, nil, "", bank.Name, now)).Return(nil)
@@ -318,7 +322,8 @@ func TestDelete(t *testing.T) {
 	})
 
 	t.Run("unknown bank does not append", func(t *testing.T) {
-		svc, banks, ops, _, _ := newBankSvc(t)
+		svc, banks, ops, clock, users := newBankSvc(t)
+		allowAccess(users, clock, userA)
 		banks.EXPECT().GetByID(ctx, userA, int64(99)).Return(domain.Bank{}, domain.ErrBankNotFound)
 
 		err := svc.Delete(ctx, userA, 99)
@@ -376,7 +381,8 @@ func TestTotalToggleAndEmptyList(t *testing.T) {
 	})
 
 	t.Run("toggle excluded into total without changing balance", func(t *testing.T) {
-		svc, banks, ops, clock, _ := newBankSvc(t)
+		svc, banks, ops, clock, users := newBankSvc(t)
+		allowAccess(users, clock, userA)
 		banks.EXPECT().GetByID(ctx, userA, excluded.ID).Return(excluded, nil)
 		clock.EXPECT().Now().Return(now)
 		updated := excluded
@@ -392,7 +398,8 @@ func TestTotalToggleAndEmptyList(t *testing.T) {
 	})
 
 	t.Run("toggle included out of total without changing balance", func(t *testing.T) {
-		svc, banks, ops, clock, _ := newBankSvc(t)
+		svc, banks, ops, clock, users := newBankSvc(t)
+		allowAccess(users, clock, userA)
 		banks.EXPECT().GetByID(ctx, userA, included.ID).Return(included, nil)
 		clock.EXPECT().Now().Return(now)
 		updated := included
@@ -489,8 +496,9 @@ func TestRename(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, banks, ops, clock, _ := newBankSvc(t)
+			svc, banks, ops, clock, users := newBankSvc(t)
 			if tt.setup != nil {
+				allowAccess(users, clock, userA)
 				tt.setup(banks, ops, clock)
 			}
 
@@ -691,6 +699,9 @@ func TestTransfer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, banks, ops, clock, users := newBankSvc(t)
+			if tt.amount > 0 {
+				allowAccess(users, clock, userA)
+			}
 			if tt.setup != nil {
 				tt.setup(banks, ops, clock, users)
 			}
@@ -715,6 +726,7 @@ func TestTransferLocksBanksByAscendingID(t *testing.T) {
 	low := sampleBank(userA, 1, "Holiday", 10000, true)
 	high := sampleBank(userA, 2, "Gifts", 2500, false)
 	svc, banks, ops, clock, users := newBankSvc(t)
+	allowAccess(users, clock, userA)
 
 	var gotIDs []int64
 	banks.EXPECT().GetByID(ctx, userA, low.ID).RunAndReturn(
@@ -746,8 +758,9 @@ func TestTransferLocksBanksByAscendingID(t *testing.T) {
 }
 
 func TestToggleUnknownBank(t *testing.T) {
-	svc, banks, _, _, _ := newBankSvc(t)
+	svc, banks, _, clock, users := newBankSvc(t)
 	ctx := context.Background()
+	allowAccess(users, clock, userA)
 	banks.EXPECT().GetByID(ctx, userA, int64(99)).Return(domain.Bank{}, domain.ErrBankNotFound)
 
 	_, err := svc.Toggle(ctx, userA, 99)
@@ -761,9 +774,10 @@ func TestBanksIsolatedByUser(t *testing.T) {
 	b := sampleBank(userB, 2, "Holiday", 2500, false)
 
 	tests := []struct {
-		name  string
-		setup func(*mocks.MockBankRepository)
-		run   func(*testing.T, *Service)
+		name   string
+		access bool
+		setup  func(*mocks.MockBankRepository)
+		run    func(*testing.T, *Service)
 	}{
 		{
 			name: "list does not leak",
@@ -797,7 +811,8 @@ func TestBanksIsolatedByUser(t *testing.T) {
 			},
 		},
 		{
-			name: "cannot delete other user's bank",
+			name:   "cannot delete other user's bank",
+			access: true,
 			setup: func(banks *mocks.MockBankRepository) {
 				banks.EXPECT().GetByID(ctx, userB, a.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
@@ -807,7 +822,8 @@ func TestBanksIsolatedByUser(t *testing.T) {
 			},
 		},
 		{
-			name: "cannot rename other user's bank",
+			name:   "cannot rename other user's bank",
+			access: true,
 			setup: func(banks *mocks.MockBankRepository) {
 				banks.EXPECT().GetByID(ctx, userB, a.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
@@ -817,7 +833,8 @@ func TestBanksIsolatedByUser(t *testing.T) {
 			},
 		},
 		{
-			name: "cannot transfer other user's bank",
+			name:   "cannot transfer other user's bank",
+			access: true,
 			setup: func(banks *mocks.MockBankRepository) {
 				banks.EXPECT().GetByID(ctx, userB, a.ID).Return(domain.Bank{}, domain.ErrBankNotFound)
 			},
@@ -847,7 +864,10 @@ func TestBanksIsolatedByUser(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, banks, _, _, _ := newBankSvc(t)
+			svc, banks, _, clock, users := newBankSvc(t)
+			if tt.access {
+				allowAccess(users, clock, userB)
+			}
 			tt.setup(banks)
 			tt.run(t, svc)
 		})

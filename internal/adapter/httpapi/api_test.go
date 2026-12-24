@@ -1,0 +1,278 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"finbot/internal/adapter/httpapi/mocks"
+	"finbot/internal/domain"
+)
+
+const (
+	testUserID  domain.UserID = 42
+	otherUserID domain.UserID = 99
+	testBankID  int64         = 7
+)
+
+var anyCtx = mock.Anything
+
+func TestUnauthenticatedCallIs401(t *testing.T) {
+	h := newTestAPI(t, testDeps{})
+	req := httptest.NewRequest(http.MethodGet, "/v1/banks", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+	require.Equal(t, "unauthorized", decodeCode(t, rec.Body))
+}
+
+func TestValidInitDataListsBanks(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	cache := mocks.NewMockCache(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	svc.EXPECT().List(anyCtx, testUserID).Return([]domain.Bank{{
+		ID:             testBankID,
+		UserID:         testUserID,
+		Name:           "Holiday",
+		IncludeInTotal: true,
+		Balances:       []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 1000}},
+	}}, nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, cache: cache, clock: clock})
+	req := signedRequest(t, http.MethodGet, "/v1/banks", nil, now)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var body struct {
+		Banks []struct {
+			ID       int64  `json:"id"`
+			Name     string `json:"name"`
+			Balances []struct {
+				Currency    string `json:"currency"`
+				AmountCents int64  `json:"amount_cents"`
+			} `json:"balances"`
+		} `json:"banks"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Len(t, body.Banks, 1)
+	require.Equal(t, "Holiday", body.Banks[0].Name)
+	require.Equal(t, int64(1000), body.Banks[0].Balances[0].AmountCents)
+}
+
+func TestGetBankHidesAnotherUsersBank(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	svc.EXPECT().Get(anyCtx, testUserID, testBankID).Return(domain.Bank{}, domain.ErrBankNotFound)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: mocks.NewMockCache(t)})
+	req := signedRequest(t, http.MethodGet, "/v1/banks/7", nil, now)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	require.Equal(t, "bank_not_found", decodeCode(t, rec.Body))
+}
+
+func TestAddRequiresIdempotencyKey(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: mocks.NewMockCache(t)})
+	req := signedRequest(t, http.MethodPost, "/v1/banks/7/add", []byte(`{"currency":"USD","amount_cents":100}`), now)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Equal(t, "idempotency_key_required", decodeCode(t, rec.Body))
+}
+
+func TestAddAppliesOnceAndReplaysIdempotencyKey(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	cache := mocks.NewMockCache(t)
+	bank := domain.Bank{
+		ID:       testBankID,
+		Name:     "Holiday",
+		Balances: []domain.Balance{{Currency: domain.CurrencyUSD, Amount: 1100}},
+	}
+
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	cache.EXPECT().Get(anyCtx, "idempotency:42:add-1").Return(nil, false, nil).Once()
+	cache.EXPECT().SetNX(anyCtx, "idempotency:42:add-1", mock.Anything, time.Hour).Return(true, nil).Once()
+	svc.EXPECT().Add(anyCtx, testUserID, testBankID, "USD", domain.Money(100)).Return(bank, nil).Once()
+	cache.EXPECT().Set(anyCtx, "idempotency:42:add-1", mock.Anything, time.Hour).Return(nil).Once()
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: cache, idempotencyTTL: time.Hour})
+	body := []byte(`{"currency":"USD","amount_cents":100}`)
+	req := signedRequest(t, http.MethodPost, "/v1/banks/7/add", body, now)
+	req.Header.Set("Idempotency-Key", "add-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	first := rec.Body.Bytes()
+
+	stored := mustStore(t, rec.Code, first)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	cache.EXPECT().Get(anyCtx, "idempotency:42:add-1").Return(stored, true, nil).Once()
+
+	req = signedRequest(t, http.MethodPost, "/v1/banks/7/add", body, now)
+	req.Header.Set("Idempotency-Key", "add-1")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, string(first), rec.Body.String())
+}
+
+func TestQuoteMovedMapsError(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	cache := mocks.NewMockCache(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	cache.EXPECT().Get(anyCtx, "idempotency:42:fx-1").Return(nil, false, nil)
+	cache.EXPECT().SetNX(anyCtx, "idempotency:42:fx-1", mock.Anything, 24*time.Hour).Return(true, nil)
+	svc.EXPECT().Transfer(
+		anyCtx, testUserID, int64(1), int64(2), "USD", "UAH", domain.Money(1000), domain.Money(30000),
+	).Return(domain.Bank{}, domain.Bank{}, &domain.QuoteMovedError{DestCents: 31000, RateLabel: "31"})
+	cache.EXPECT().Set(anyCtx, "idempotency:42:fx-1", mock.Anything, 24*time.Hour).Return(nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: cache})
+	payload := []byte(`{"from_bank_id":1,"from_currency":"USD","to_bank_id":2,"to_currency":"UAH","amount_cents":1000,"confirmed_dest_cents":30000}`)
+	req := signedRequest(t, http.MethodPost, "/v1/transfers", payload, now)
+	req.Header.Set("Idempotency-Key", "fx-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusConflict, rec.Code)
+	require.Equal(t, "quote_moved", decodeCode(t, rec.Body))
+}
+
+type testDeps struct {
+	svc            Service
+	cache          Cache
+	clock          Clock
+	notify         Notifier
+	idempotencyTTL time.Duration
+}
+
+func newTestAPI(t *testing.T, deps testDeps) http.Handler {
+	t.Helper()
+	if deps.svc == nil {
+		deps.svc = mocks.NewMockService(t)
+	}
+	if deps.cache == nil {
+		deps.cache = mocks.NewMockCache(t)
+	}
+	if deps.clock == nil {
+		deps.clock = mocks.NewMockClock(t)
+	}
+	if deps.idempotencyTTL == 0 {
+		deps.idempotencyTTL = 24 * time.Hour
+	}
+	api, err := New(Options{
+		Token:          testBotToken,
+		AuthTTL:        24 * time.Hour,
+		IdempotencyTTL: deps.idempotencyTTL,
+		Service:        deps.svc,
+		Cache:          deps.cache,
+		Clock:          deps.clock,
+		Notifier:       deps.notify,
+	})
+	require.NoError(t, err)
+	return api.Handler()
+}
+
+func signedRequest(t *testing.T, method, path string, body []byte, now time.Time) *http.Request {
+	t.Helper()
+	var rdr io.Reader
+	if body != nil {
+		rdr = bytes.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, rdr)
+	req.Header.Set("Authorization", "tma "+signInitData(t, testBotToken, now, `{"id":42,"username":"alice"}`))
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req
+}
+
+func decodeCode(t *testing.T, body *bytes.Buffer) string {
+	t.Helper()
+	var payload struct {
+		Code string `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(body.Bytes(), &payload))
+	return payload.Code
+}
+
+func mustStore(t *testing.T, status int, body []byte) []byte {
+	t.Helper()
+	raw, err := json.Marshal(storedResponse{
+		Status: status,
+		Body:   body,
+	})
+	require.NoError(t, err)
+	return raw
+}
+
+func TestHealthReturns200(t *testing.T) {
+	h := newTestAPI(t, testDeps{})
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "ok", rec.Body.String())
+}
+
+func TestPlaceholderPage(t *testing.T) {
+	h := newTestAPI(t, testDeps{})
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), "Finbot")
+}
+
+func TestMeUsesProfile(t *testing.T) {
+	now := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	svc := mocks.NewMockService(t)
+	clock := mocks.NewMockClock(t)
+	clock.EXPECT().Now().Return(now)
+	svc.EXPECT().UpsertUser(anyCtx, testUserID, "alice").Return(domain.User{TelegramID: testUserID}, nil)
+	svc.EXPECT().Profile(anyCtx, testUserID).Return(domain.Profile{
+		Locale:       domain.LocaleEN,
+		LastCurrency: domain.CurrencyUSD,
+		Plan:         domain.PlanTrial,
+		TrialEndsAt:  now.Add(24 * time.Hour),
+		Access:       domain.AccessFull,
+	}, nil)
+
+	h := newTestAPI(t, testDeps{svc: svc, clock: clock, cache: mocks.NewMockCache(t)})
+	req := signedRequest(t, http.MethodGet, "/v1/me", nil, now)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), `"locale":"en"`)
+}
+
+var _ = context.Background
+var _ = otherUserID

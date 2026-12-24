@@ -10,6 +10,13 @@ on:
         description: Deploy to Railway after common succeeds (master/main only)
         type: boolean
         default: false
+      railway_environment:
+        description: Railway environment to deploy
+        type: choice
+        options:
+          - production
+          - staging
+        default: production
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -112,13 +119,28 @@ jobs:
     env:
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
       RAILWAY_SERVICE_ID: ${{ secrets.RAILWAY_SERVICE_ID }}
+      RAILWAY_WEB_SERVICE_ID: ${{ secrets.RAILWAY_WEB_SERVICE_ID }}
       RAILWAY_PROJECT_ID: ${{ secrets.RAILWAY_PROJECT_ID }}
       RAILWAY_ENVIRONMENT: ${{ secrets.RAILWAY_ENVIRONMENT }}
+      RAILWAY_STAGING_TOKEN: ${{ secrets.RAILWAY_STAGING_TOKEN }}
+      RAILWAY_STAGING_SERVICE_ID: ${{ secrets.RAILWAY_STAGING_SERVICE_ID }}
+      RAILWAY_STAGING_WEB_SERVICE_ID: ${{ secrets.RAILWAY_STAGING_WEB_SERVICE_ID }}
+      RAILWAY_STAGING_PROJECT_ID: ${{ secrets.RAILWAY_STAGING_PROJECT_ID }}
+      DEPLOY_TARGET: ${{ github.event.inputs.railway_environment }}
     steps:
       - name: Require Railway secrets
         run: |
-          test -n "${RAILWAY_TOKEN}"
-          test -n "${RAILWAY_SERVICE_ID}"
+          token="${RAILWAY_TOKEN}"
+          bot="${RAILWAY_SERVICE_ID}"
+          web="${RAILWAY_WEB_SERVICE_ID}"
+          if [ "${DEPLOY_TARGET}" = "staging" ]; then
+            token="${RAILWAY_STAGING_TOKEN}"
+            bot="${RAILWAY_STAGING_SERVICE_ID}"
+            web="${RAILWAY_STAGING_WEB_SERVICE_ID}"
+          fi
+          test -n "${token}"
+          test -n "${bot}"
+          test -n "${web}"
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
@@ -128,11 +150,24 @@ jobs:
         run: npm install -g @railway/cli
       - name: Deploy
         run: |
+          token="${RAILWAY_TOKEN}"
+          bot="${RAILWAY_SERVICE_ID}"
+          web="${RAILWAY_WEB_SERVICE_ID}"
+          project="${RAILWAY_PROJECT_ID}"
+          environment="${RAILWAY_ENVIRONMENT}"
+          if [ "${DEPLOY_TARGET}" = "staging" ]; then
+            token="${RAILWAY_STAGING_TOKEN}"
+            bot="${RAILWAY_STAGING_SERVICE_ID}"
+            web="${RAILWAY_STAGING_WEB_SERVICE_ID}"
+            project="${RAILWAY_STAGING_PROJECT_ID}"
+            environment="staging"
+          fi
           extra=()
-          if [ -n "${RAILWAY_PROJECT_ID}" ]; then
-            extra+=(--project "${RAILWAY_PROJECT_ID}")
+          if [ -n "${project}" ]; then
+            extra+=(--project "${project}")
           fi
-          if [ -n "${RAILWAY_ENVIRONMENT}" ]; then
-            extra+=(--environment "${RAILWAY_ENVIRONMENT}")
+          if [ -n "${environment}" ]; then
+            extra+=(--environment "${environment}")
           fi
-          railway up --ci --service "${RAILWAY_SERVICE_ID}" "${extra[@]}"
+          RAILWAY_TOKEN="${token}" railway up --ci --service "${bot}" "${extra[@]}"
+          RAILWAY_TOKEN="${token}" railway up --ci --service "${web}" "${extra[@]}"

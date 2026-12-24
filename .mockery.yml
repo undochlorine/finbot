@@ -10,6 +10,12 @@ packages:
     interfaces:
       Cache: {}
       Doer: {}
+  finbot/internal/adapter/httpapi:
+    interfaces:
+      Cache: {}
+      Clock: {}
+      Notifier: {}
+      Service: {}
   finbot/internal/adapter/memorycache:
     interfaces:
       Clock: {}

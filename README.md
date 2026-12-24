@@ -39,10 +39,14 @@ The bot keeps slash commands and results (`Added 100 to "Travelling"…`, `/bank
 | `DEFAULT_CURRENCY` | no | `USD` | Accepted and ignored. Kept so existing process configs still start. A bank's first balance comes from `/newbank`. Later balances come from `/add` and `/set`. Empty or missing still parses as `USD`. |
 | `ENVFILE` | no | unset | If set, load that dotenv file first. Process environment still wins. Railway does not set this. |
 | `RELEASE_NOTE` | no | empty | Empty sends `internal/release/note.md` once per distinct file text. `ignore` or `off` skips it. Any other value fails startup. |
+| `WEBAPP_AUTH_TTL` | no | `24h` | Max age of Mini App `initData` `auth_date`. Must be `> 0`. Do not reuse `BOT_TTL`. |
+| `WEBAPP_IDEMPOTENCY_TTL` | no | `24h` | How long a mutating HTTP `Idempotency-Key` is remembered. Must be `> 0`. |
+| `HTTP_ADDR` | no | `:8080` | Listen address for `cmd/web`. When Railway sets `PORT`, `cmd/web` binds `:$PORT`. |
+| `WEB_PUBLIC_URL` | no | empty | Mini App origin (`http` or `https`, host only, no path). Local Compose default: `http://127.0.0.1:8080`. Staging and production each use that environment's public HTTPS URL. |
 
-Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`. Compose reads `.env` for `${BOT_TOKEN}` interpolation; the bot container gets in-network `DATABASE_URL` / `REDIS_URL` from `docker-compose.yml`, not the host URLs in `.env`.
+Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`. Compose reads `.env` for `${BOT_TOKEN}` interpolation; the bot and web containers get in-network `DATABASE_URL` / `REDIS_URL` from `docker-compose.yml`, not the host URLs in `.env`.
 
-Each TTL belongs to one kind of data. `BOT_TTL` is only the conversation FSM. Exchange rates use `FX_FRESH_TTL` (how long a cached table is reused, default `1h`), `FX_CACHE_TTL` (how long Redis keeps the last good table, default `24h`), and `FX_HTTP_TIMEOUT` (one fetch attempt, default `3s`). `INACTIVITY_TTL` is the inactivity window (default `2880h`); `INACTIVITY_INTERVAL` is how often that job runs (default `168h`). Leave a variable unset or blank to keep its default.
+Each TTL belongs to one kind of data. `BOT_TTL` is only the conversation FSM. Exchange rates use `FX_FRESH_TTL` (how long a cached table is reused, default `1h`), `FX_CACHE_TTL` (how long Redis keeps the last good table, default `24h`), and `FX_HTTP_TIMEOUT` (one fetch attempt, default `3s`). `INACTIVITY_TTL` is the inactivity window (default `2880h`); `INACTIVITY_INTERVAL` is how often that job runs (default `168h`). Mini App auth uses `WEBAPP_AUTH_TTL`; HTTP idempotency uses `WEBAPP_IDEMPOTENCY_TTL`. Leave a variable unset or blank to keep its default.
 
 ## Run locally
 
@@ -68,26 +72,52 @@ From the repo root:
 cp .env.example .env
 ```
 
-Set `BOT_TOKEN` in `.env` to the **dev** token from BotFather. Set `ADMIN_TELEGRAM_ID` to your numeric Telegram user id if you want `/feedback` forwarded to you; leave it empty to keep `/feedback` unavailable. Optional: `LOG_LEVEL`, `TRIAL_DURATION`, `DEFAULT_CURRENCY`, `BOT_TTL`, `FX_FRESH_TTL`, `FX_CACHE_TTL`, `FX_HTTP_TIMEOUT`, `INACTIVITY_TTL`, `INACTIVITY_INTERVAL`, `RELEASE_NOTE`. Host URLs in `.env` (`DATABASE_URL`, `REDIS_URL`) are for `ENVFILE=.env go run ./cmd/bot` against published Compose ports. `make up` always points the bot container at the `postgres` and `redis` services.
+Set `BOT_TOKEN` in `.env` to the **dev** token from BotFather. Set `ADMIN_TELEGRAM_ID` to your numeric Telegram user id if you want `/feedback` forwarded to you; leave it empty to keep `/feedback` unavailable. Optional: `LOG_LEVEL`, `TRIAL_DURATION`, `DEFAULT_CURRENCY`, `BOT_TTL`, `FX_FRESH_TTL`, `FX_CACHE_TTL`, `FX_HTTP_TIMEOUT`, `INACTIVITY_TTL`, `INACTIVITY_INTERVAL`, `RELEASE_NOTE`, `WEBAPP_AUTH_TTL`, `WEBAPP_IDEMPOTENCY_TTL`, `HTTP_ADDR`, `WEB_PUBLIC_URL`. Host URLs in `.env` (`DATABASE_URL`, `REDIS_URL`) are for `ENVFILE=.env go run ./cmd/bot` or `./cmd/web` against published Compose ports. `make up` always points the app containers at the `postgres` and `redis` services.
 
-### 3. Start Postgres, Redis, and the bot
+### 3. Start Postgres, Redis, the bot, and the web process
 
 ```bash
 make up
 ```
 
-That is `docker compose up --build -d`: Postgres, Redis, and the bot image. Wait until `postgres` and `redis` are healthy; the bot starts after that. Follow bot logs with `docker compose logs -f bot`. The bot database is `finbot`; integration tests use `finbot_test`. Redis holds conversation FSM (default TTL `1h`, `BOT_TTL`). There is no Redis volume; a Redis restart drops in-flight wizards.
+That is `docker compose up --build -d`: Postgres, Redis, the bot image, and the web image. Wait until `postgres` and `redis` are healthy; bot and web start after that. Follow logs with `docker compose logs -f bot` or `docker compose logs -f web`. Compose publishes web on host port `8080`. The bot database is `finbot`; integration tests use `finbot_test`. Redis holds conversation FSM (default TTL `1h`, `BOT_TTL`). There is no Redis volume; a Redis restart drops in-flight wizards.
 
 Stop with `make down`.
 
-To run the bot on the host instead of in Compose (same `.env`, published ports):
+To run a process on the host instead of in Compose (same `.env`, published ports):
 
 ```bash
 docker compose up -d postgres redis
 ENVFILE=.env go run ./cmd/bot
 ```
 
-Do not combine `make up` and `go run` with the same `BOT_TOKEN`.
+```bash
+docker compose up -d postgres redis
+ENVFILE=.env go run ./cmd/web
+```
+
+Do not combine `make up` and `go run ./cmd/bot` with the same `BOT_TOKEN`. `cmd/web` does not long-poll Telegram.
+
+### Local Mini App HTTP
+
+Until the Mini App shell ships, `GET /` is a placeholder page. Browser development of authenticated calls can use mock `initData` later. Telegram Desktop and a phone need **HTTPS**.
+
+On this machine, after `make up`:
+
+```bash
+curl -i http://127.0.0.1:8080/health
+curl -i http://127.0.0.1:8080/v1/me
+```
+
+`/health` returns `200` and body `ok`. `/v1/me` without `Authorization` returns `401`.
+
+To open the same process from Telegram or a phone, use the **staging** HTTPS URL (below) or a tunnel to port `8080`:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8080
+```
+
+Copy the printed `https://….trycloudflare.com` origin. A phone browser can open `/health` on that origin. Do not point the production bot at a tunnel or at the staging URL.
 
 ### 4. Open Telegram
 
@@ -156,7 +186,7 @@ GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) r
 
 Job `common` succeeds only if those three succeeded.
 
-**Deploy** (`needs: common`) is **manual**. It runs only on **Actions → CI → Run workflow** with **Deploy to Railway** checked, on `master` / `main`. It does not run on push, pull requests, or a dispatch with the checkbox off. It deploys the existing `Dockerfile` with the Railway CLI. If deploy fails, the workflow fails. Missing `RAILWAY_TOKEN` or `RAILWAY_SERVICE_ID` fails **deploy**. GitHub does not allow `secrets` in a job-level `if`; that pattern invalidates the whole workflow file, so `unit:test` / `lint` / `common` never start. Use a Railway **project token** as `RAILWAY_TOKEN`; leave `RAILWAY_PROJECT_ID` / `RAILWAY_ENVIRONMENT` unset unless the CLI needs them.
+**Deploy** (`needs: common`) is **manual**. It runs only on **Actions → CI → Run workflow** with **Deploy to Railway** checked, on `master` / `main`. Choose **production** or **staging**. It does not run on push, pull requests, or a dispatch with the checkbox off. It deploys the existing `Dockerfile` with the Railway CLI to that environment's bot service and web service. If deploy fails, the workflow fails. Missing token or service ids for the chosen environment fails **deploy**. GitHub does not allow `secrets` in a job-level `if`; that pattern invalidates the whole workflow file, so `unit:test` / `lint` / `common` never start. Use a Railway **project token** as `RAILWAY_TOKEN` (production) and `RAILWAY_STAGING_TOKEN` (staging); leave project id / environment unset unless the CLI needs them.
 
 A green GitHub check named like **kind-compassion - bot** is Railway’s GitHub app, not this workflow. If that is the only check, Actions never parsed `ci.yml` and Railway is deploying from git. Turn that off.
 
@@ -164,14 +194,19 @@ Secrets:
 
 | Secret | Required to deploy | Notes |
 | --- | --- | --- |
-| `RAILWAY_TOKEN` | yes | Railway **project token** for the production environment (not an account API token) |
-| `RAILWAY_SERVICE_ID` | yes | Bot worker service id |
-| `RAILWAY_PROJECT_ID` | if the CLI asks | Project id |
-| `RAILWAY_ENVIRONMENT` | if the CLI asks | Environment name or id |
+| `RAILWAY_TOKEN` | production | Railway **project token** for the production environment (not an account API token) |
+| `RAILWAY_SERVICE_ID` | production | Production bot worker service id |
+| `RAILWAY_WEB_SERVICE_ID` | production | Production Mini App web service id |
+| `RAILWAY_PROJECT_ID` | if the CLI asks | Production project id |
+| `RAILWAY_ENVIRONMENT` | if the CLI asks | Production environment name or id |
+| `RAILWAY_STAGING_TOKEN` | staging | Railway **project token** for the staging environment |
+| `RAILWAY_STAGING_SERVICE_ID` | staging | Staging bot worker service id |
+| `RAILWAY_STAGING_WEB_SERVICE_ID` | staging | Staging Mini App web service id |
+| `RAILWAY_STAGING_PROJECT_ID` | if the CLI asks | Staging project id |
 
 Do not put production URLs or tokens in git. Branch protection should require **`common`**, not `deploy`, so empty secrets do not block merges.
 
-Turn **off** Railway’s GitHub auto-deploy on the worker (service settings → Disable automatic deployments). Actions is the only deployer so a push cannot race tests. Do not enable Railway “Wait for CI” as a second deployer.
+Turn **off** Railway’s GitHub auto-deploy on the **bot** and **web** services (service settings → Disable automatic deployments). Actions is the only deployer so a push cannot race tests. Do not enable Railway “Wait for CI” as a second deployer.
 
 ### One-time GitHub setup
 
@@ -179,7 +214,7 @@ Actions usually work as soon as the workflow file is on the default branch. If a
 
 1. Open the repo on GitHub: [undochlorine/finbot](https://github.com/undochlorine/finbot).
 2. **Settings → Actions → General**. Under “Actions permissions”, choose **Allow all actions and reusable workflows**. Save.
-3. Push this branch (or merge to `master`). Open the **Actions** tab and confirm a **CI** run with `unit:test`, `lint`, `integration:test`, and `common`. Push does **not** deploy. To ship: **Actions → CI → Run workflow**, branch `master` (or `main`), check **Deploy to Railway after common succeeds**.
+3. Push this branch (or merge to `master`). Open the **Actions** tab and confirm a **CI** run with `unit:test`, `lint`, `integration:test`, and `common`. Push does **not** deploy. To ship: **Actions → CI → Run workflow**, branch `master` (or `main`), check **Deploy to Railway after common succeeds**, choose **staging** or **production**.
 
 Optional, after the first green run (status check names only appear then):
 
@@ -190,38 +225,62 @@ Optional, after the first green run (status check names only appear then):
 
 ## Production (Railway)
 
-Host is **Railway Hobby**: one always-on **worker** (not a web service) plus managed Postgres and Redis. There is no public HTTP URL for the bot. Sleep / scale-to-zero must stay **off**. Replica count is **1** until step `4.9`; two long-poll processes on the same bot token fight each other. Deploys stop the old container then start the new one (a short gap with no Telegram consumer is expected). Config in git: [`railway.toml`](railway.toml).
+Host is **Railway Hobby**. Each environment (**staging** and **production**) has:
+
+| Service | Role | Public URL |
+| --- | --- | --- |
+| `bot` | Always-on worker, long poll, replica **1**, sleep **off**, **no** public domain | none |
+| `web` | `cmd/web`, public HTTPS, replica **1**, sleep **off** | Mini App origin (`WEB_PUBLIC_URL`) |
+| Postgres | System of record | private plugin URL |
+| Redis | FSM and HTTP idempotency | private plugin URL |
+
+Staging bot + staging web URL. Production bot + production web URL. Do not point the production bot at the staging URL. Two long-poll processes on the same bot token fight each other. Deploys stop the old container then start the new one (a short gap with no Telegram consumer is expected). Config in git: [`railway.toml`](railway.toml) (bot worker), [`railway.web.toml`](railway.web.toml) (web). New Railway services may ignore Config as Code; set the same values in the dashboard.
+
+The web service start command is `/app/web`. The image `ENTRYPOINT` stays `/app/bot`. Health check path is `/health`. Railway injects `PORT`; `cmd/web` listens on `:$PORT` when `PORT` is set.
 
 ### Env
 
-Set these on the Railway worker. The app uses **private** plugin URLs, not the public TCP proxies.
+Set these on the Railway **bot** and **web** services in that environment. The app uses **private** plugin URLs, not the public TCP proxies. `BOT_TOKEN` on web is required for Mini App `initData` checks and must be the same token as that environment's bot.
 
-| Variable | Required | Notes |
-| --- | --- | --- |
-| `BOT_TOKEN` | yes | From [@BotFather](https://t.me/BotFather) |
-| `DATABASE_URL` | yes | Private Postgres URL. Use TLS (`sslmode=require` or the vendor URL as issued) |
-| `REDIS_URL` | yes | Private Redis URL (`redis://` or `rediss://`, or the vendor URL as issued) |
-| `BOT_TTL` | no | Default `1h`. Omit to keep the default |
-| `FX_FRESH_TTL` | no | Default `1h`. Omit or leave blank to keep the default. Must be `> 0` |
-| `FX_CACHE_TTL` | no | Default `24h`. Omit or leave blank to keep the default. Must be `> 0` and `>= FX_FRESH_TTL` |
-| `FX_HTTP_TIMEOUT` | no | Default `3s`. Omit or leave blank to keep the default. Must be `> 0` |
-| `LOG_LEVEL` | no | `info` in production |
-| `ADMIN_TELEGRAM_ID` | no | Numeric Telegram user id for `/feedback` |
-| `TRIAL_DURATION` | no | Default `168h`. Not enforced until later |
-| `INACTIVITY_TTL` | no | Default `2880h`. Warn at 75%, delete after the remaining 25%. Must be `> 0` |
-| `INACTIVITY_INTERVAL` | no | Default `168h`. How often the inactivity job runs. Must be `> 0` |
-| `DEFAULT_CURRENCY` | no | Accepted and ignored. Unset parses as `USD`. It does not choose a bank's currency. |
-| `RELEASE_NOTE` | no | Empty sends `internal/release/note.md` once per distinct file text. `ignore` or `off` skips it. |
+| Variable | Bot | Web | Notes |
+| --- | --- | --- | --- |
+| `BOT_TOKEN` | yes | yes | Staging uses the **dev** BotFather token. Production uses the live token. |
+| `DATABASE_URL` | yes | yes | Private Postgres URL. Use TLS (`sslmode=require` or the vendor URL as issued) |
+| `REDIS_URL` | yes | yes | Private Redis URL (`redis://` or `rediss://`, or the vendor URL as issued) |
+| `WEB_PUBLIC_URL` | no | yes | That environment's public HTTPS origin, no path |
+| `WEBAPP_AUTH_TTL` | no | no | Default `24h`. Omit to keep the default |
+| `WEBAPP_IDEMPOTENCY_TTL` | no | no | Default `24h`. Omit to keep the default |
+| `HTTP_ADDR` | no | no | Default `:8080`. Omit on Railway; `PORT` wins |
+| `BOT_TTL` | no | no | Default `1h`. Omit to keep the default |
+| `FX_FRESH_TTL` | no | no | Default `1h`. Omit or leave blank to keep the default. Must be `> 0` |
+| `FX_CACHE_TTL` | no | no | Default `24h`. Omit or leave blank to keep the default. Must be `> 0` and `>= FX_FRESH_TTL` |
+| `FX_HTTP_TIMEOUT` | no | no | Default `3s`. Omit or leave blank to keep the default. Must be `> 0` |
+| `LOG_LEVEL` | no | no | `info` in production |
+| `ADMIN_TELEGRAM_ID` | no | no | Numeric Telegram user id for `/feedback` |
+| `TRIAL_DURATION` | no | no | Default `168h`. Not enforced until later |
+| `INACTIVITY_TTL` | no | no | Default `2880h`. Warn at 75%, delete after the remaining 25%. Must be `> 0`. Bot job only |
+| `INACTIVITY_INTERVAL` | no | no | Default `168h`. How often the inactivity job runs. Must be `> 0`. Bot job only |
+| `DEFAULT_CURRENCY` | no | no | Accepted and ignored. Unset parses as `USD`. It does not choose a bank's currency. |
+| `RELEASE_NOTE` | no | no | Empty sends `internal/release/note.md` once per distinct file text. `ignore` or `off` skips it. Bot only |
 
-Do not commit production URLs.
+Do not commit production URLs or tokens.
 
 ### Deploy
 
-Push to `master`/`main` runs tests only. To deploy: **Actions → CI → Run workflow**, select `master`/`main`, check **Deploy to Railway after common succeeds**. That run still requires a green `common`, then `railway up --ci` of the repo `Dockerfile`. GitHub Actions is the only deployer. Railway GitHub auto-deploy must stay off.
+Push to `master`/`main` runs tests only. To deploy: **Actions → CI → Run workflow**, select `master`/`main`, check **Deploy to Railway after common succeeds**, choose **staging** or **production**. That run still requires a green `common`, then `railway up --ci` of the repo `Dockerfile` for that environment's bot service and web service. GitHub Actions is the only deployer. Railway GitHub auto-deploy must stay off.
+
+### Smoke
+
+After a staging deploy:
+
+1. Phone browser: open the staging `WEB_PUBLIC_URL`. The placeholder page loads over HTTPS.
+2. `GET {WEB_PUBLIC_URL}/health` returns `200`.
+3. `GET {WEB_PUBLIC_URL}/v1/me` without auth returns `401`.
+4. Staging bot still answers `/start`.
 
 ### Logs
 
-Railway dashboard: open the **worker** → **Deployments** → logs (not the worker **Console**). The image is distroless (`gcr.io/distroless/static-debian12:nonroot`): it has no `sh`/`bash`, so Console cannot start. That is expected. Hobby log retention is about 7 days. From a machine with the CLI linked: `railway logs`. `stdout`/`stderr` `slog` is the log API; there is no vendor metrics SDK yet.
+Railway dashboard: open the **bot** or **web** service → **Deployments** → logs (not **Console**). The image is distroless (`gcr.io/distroless/static-debian12:nonroot`): it has no `sh`/`bash`, so Console cannot start. That is expected. Hobby log retention is about 7 days. From a machine with the CLI linked: `railway logs`. `stdout`/`stderr` `slog` is the log API; there is no vendor metrics SDK yet.
 
 The project **Logs** sidebar mixes every service. `checkpoint starting` / `checkpoint complete` lines are **Postgres**, not bot errors.
 
