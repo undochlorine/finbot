@@ -4,7 +4,7 @@
   import type { Locale } from "./lib/locale";
   import { formatMoney, sortBalances } from "./lib/money";
 
-  let { bank, locale }: { bank: Bank; locale: Locale } = $props();
+  let { bank, locale, onOpen }: { bank: Bank; locale: Locale; onOpen?: () => void } = $props();
 
   const included = $derived(bank.include_in_total);
   const header = $derived(
@@ -14,27 +14,48 @@
   const balances = $derived(sortBalances(bank.balances));
 </script>
 
-<article class={["card", !included && "excluded"]} aria-label={header}>
-  <header>
-    <h2>{bank.name}</h2>
-    <span class="badge">{badge}</span>
-  </header>
-  {#if balances.length > 0}
-    <ul>
-      {#each balances as row (row.currency)}
-        <li class="money">{formatMoney(row.amount_cents, row.currency)}</li>
-      {/each}
-    </ul>
-  {/if}
-</article>
+{#if onOpen}
+  <button class={["card", !included && "excluded"]} type="button" aria-label={header} onclick={onOpen}>
+    <header>
+      <h2>{bank.name}</h2>
+      <span class="badge">{badge}</span>
+    </header>
+    {#if balances.length > 0}
+      <ul>
+        {#each balances as row (row.currency)}
+          <li class="money">{formatMoney(row.amount_cents, row.currency)}</li>
+        {/each}
+      </ul>
+    {/if}
+  </button>
+{:else}
+  <article class={["card", !included && "excluded"]} aria-label={header}>
+    <header>
+      <h2>{bank.name}</h2>
+      <span class="badge">{badge}</span>
+    </header>
+    {#if balances.length > 0}
+      <ul>
+        {#each balances as row (row.currency)}
+          <li class="money">{formatMoney(row.amount_cents, row.currency)}</li>
+        {/each}
+      </ul>
+    {/if}
+  </article>
+{/if}
 
 <style>
   .card {
+    display: block;
+    width: 100%;
     background: var(--app-section);
     border: 1px solid var(--app-line);
     border-radius: var(--app-radius);
     box-shadow: var(--app-shadow);
     padding: 14px 16px 12px;
+    color: inherit;
+    text-align: left;
+    font: inherit;
   }
 
   .card.excluded {

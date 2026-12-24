@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveInitData, type Platform } from "./platform";
+import { createPlatform, resolveInitData, type Platform } from "./platform";
 
 function stubPlatform(initData: string): Platform {
   return {
@@ -27,13 +27,27 @@ function stubPlatform(initData: string): Platform {
     applyChrome() {},
     showBackButton() {},
     hideBackButton() {},
+    showMainButton() {},
     hideMainButton() {},
+    nativeMainButton: () => false,
+    nativeBackButton: () => false,
+    enableClosingConfirmation() {},
+    disableClosingConfirmation() {},
     showSettingsButton() {},
     hideSettingsButton() {},
     haptic() {},
     close() {},
   };
 }
+
+describe("createPlatform", () => {
+  it("uses browser chrome when Telegram is present without initData", () => {
+    vi.stubGlobal("Telegram", { WebApp: { initData: "", platform: "unknown" } });
+    expect(createPlatform().nativeMainButton()).toBe(false);
+    expect(createPlatform().nativeBackButton()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+});
 
 describe("resolveInitData", () => {
   it("uses Telegram initData when present", async () => {

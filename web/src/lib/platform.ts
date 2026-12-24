@@ -32,7 +32,12 @@ export type Platform = {
   applyChrome(): void;
   showBackButton(onClick: () => void): void;
   hideBackButton(): void;
+  showMainButton(text: string, onClick: () => void): void;
   hideMainButton(): void;
+  nativeMainButton(): boolean;
+  nativeBackButton(): boolean;
+  enableClosingConfirmation(): void;
+  disableClosingConfirmation(): void;
   showSettingsButton(onClick: () => void): void;
   hideSettingsButton(): void;
   haptic(kind: "light" | "medium"): void;
@@ -44,6 +49,7 @@ type TelegramWebApp = {
   expand: () => void;
   close: () => void;
   initData: string;
+  platform?: string;
   initDataUnsafe?: { start_param?: string };
   colorScheme?: "light" | "dark";
   themeParams?: Record<string, string>;
@@ -56,7 +62,19 @@ type TelegramWebApp = {
     onClick: (cb: () => void) => void;
     offClick: (cb: () => void) => void;
   };
-  MainButton: { hide: () => void };
+  MainButton: {
+    setText: (text: string) => void;
+    show: () => void;
+    hide: () => void;
+    enable: () => void;
+    disable: () => void;
+    showProgress: (leaveActive?: boolean) => void;
+    hideProgress: () => void;
+    onClick: (cb: () => void) => void;
+    offClick: (cb: () => void) => void;
+  };
+  enableClosingConfirmation?: () => void;
+  disableClosingConfirmation?: () => void;
   SettingsButton: {
     show: () => void;
     hide: () => void;
@@ -74,11 +92,12 @@ declare global {
 }
 
 let backHandler: (() => void) | undefined;
+let mainHandler: (() => void) | undefined;
 let settingsHandler: (() => void) | undefined;
 
 export function createPlatform(): Platform {
   const webApp = window.Telegram?.WebApp;
-  if (webApp === undefined) {
+  if (webApp === undefined || (webApp.initData ?? "").trim() === "" || webApp.platform === "unknown") {
     return browserPlatform();
   }
   return telegramPlatform(webApp);
@@ -139,8 +158,36 @@ function telegramPlatform(webApp: TelegramWebApp): Platform {
       }
       webApp.BackButton.hide();
     },
+    showMainButton(text, onClick) {
+      if (mainHandler !== undefined) {
+        webApp.MainButton.offClick(mainHandler);
+      }
+      mainHandler = onClick;
+      webApp.MainButton.setText(text);
+      webApp.MainButton.onClick(onClick);
+      webApp.MainButton.enable();
+      webApp.MainButton.hideProgress();
+      webApp.MainButton.show();
+    },
     hideMainButton() {
+      if (mainHandler !== undefined) {
+        webApp.MainButton.offClick(mainHandler);
+        mainHandler = undefined;
+      }
+      webApp.MainButton.hideProgress();
       webApp.MainButton.hide();
+    },
+    nativeMainButton() {
+      return true;
+    },
+    nativeBackButton() {
+      return true;
+    },
+    enableClosingConfirmation() {
+      webApp.enableClosingConfirmation?.();
+    },
+    disableClosingConfirmation() {
+      webApp.disableClosingConfirmation?.();
     },
     showSettingsButton(onClick) {
       if (settingsHandler !== undefined) {
@@ -192,7 +239,16 @@ function browserPlatform(): Platform {
     },
     showBackButton() {},
     hideBackButton() {},
+    showMainButton() {},
     hideMainButton() {},
+    nativeMainButton() {
+      return false;
+    },
+    nativeBackButton() {
+      return false;
+    },
+    enableClosingConfirmation() {},
+    disableClosingConfirmation() {},
     showSettingsButton() {},
     hideSettingsButton() {},
     haptic() {},

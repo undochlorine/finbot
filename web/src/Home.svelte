@@ -7,13 +7,25 @@
   import type { Locale } from "./lib/locale";
   import { formatMoney } from "./lib/money";
 
-  let { locale, banks, totals }: { locale: Locale; banks: Bank[]; totals: Total[] } = $props();
+  let {
+    locale,
+    banks,
+    totals,
+    onCreate,
+    onOpen,
+  }: {
+    locale: Locale;
+    banks: Bank[];
+    totals: Total[];
+    onCreate: () => void;
+    onOpen: (id: number) => void;
+  } = $props();
 
   const grouped = $derived(displayTotals(totals));
 </script>
 
 {#if banks.length === 0}
-  <EmptyBanks {locale} />
+  <EmptyBanks {locale} {onCreate} />
 {:else}
   <section class="totals">
     <h2>{t(locale, "home.total")}</h2>
@@ -23,9 +35,10 @@
       {/each}
     </ul>
   </section>
+  <button class="create" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
   <div class="cards">
     {#each banks as bank (bank.id)}
-      <BankCard {bank} {locale} />
+      <BankCard {bank} {locale} onOpen={() => onOpen(bank.id)} />
     {/each}
   </div>
 {/if}
@@ -63,6 +76,18 @@
   .totals li + li {
     margin-top: 4px;
     font-size: 22px;
+    font-weight: 650;
+  }
+
+  .create {
+    display: block;
+    width: 100%;
+    margin: 0 0 12px;
+    border: 0;
+    border-radius: 14px;
+    padding: 12px 16px;
+    background: var(--app-button);
+    color: var(--app-button-text);
     font-weight: 650;
   }
 

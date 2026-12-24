@@ -11,7 +11,7 @@ Monetization sequence (do not skip `4.6`):
 
 Postgres is split so one session cannot swallow the cutover: `4.1.1` foundation → `4.1.2` adapter → `4.1.3` cutover. Design: [`docs/superpowers/specs/2026-09-09-postgresql-migration-design.md`](../../superpowers/specs/2026-09-09-postgresql-migration-design.md). Redis is split the same way: `4.2.1` foundation+adapter → `4.2.2` cutover. Design: [`docs/superpowers/specs/2026-09-09-redis-cache-design.md`](../../superpowers/specs/2026-09-09-redis-cache-design.md). Hosting is split: `4.3.1` packaging → `4.3.2` provision. Design: [`docs/superpowers/specs/2026-09-09-hosting-design.md`](../../superpowers/specs/2026-09-09-hosting-design.md). Product after money: `4.10`–`4.22`. Multi-currency is split: `4.13.1` model → `4.13.2` display → `4.13.3` picker, then `4.14.1` FX cache → `4.14.2` several balances per bank → `4.14.3` converted `/transfer`. Rules: [`requirements.md`](../requirements.md) (Currencies and FX). Automations are split: `4.22.1` model → `4.22.2` manage → `4.22.3` run add/spend → `4.22.4` fill-to-cap. Rules: [`requirements.md`](../requirements.md) (Automations). Mini App is split: `4.23.1` product lock → `4.23.2` boundary → `4.23.3` HTTP API → `4.23.4` hosting → `4.23.5` shell → `4.23.6`–`4.23.11` screens → `4.23.12` coexistence. Rules: [`requirements.md`](../requirements.md) (Telegram Mini App). `4.23` is the next pickup, ahead of `4.5`.
 
-Pickup: `Follow AGENTS.md. Let's move to step 4.23.7` — then only the files that row lists.
+Pickup: `Follow AGENTS.md. Let's move to step 4.23.8` — then only the files that row lists.
 
 | Id | Status | File |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Pickup: `Follow AGENTS.md. Let's move to step 4.23.7` — then only the files th
 | 4.23.4 | `done` | [Web hosting](4.23.4-web-hosting.md) |
 | 4.23.5 | `done` | [Mini App shell](4.23.5-miniapp-shell.md) |
 | 4.23.6 | `done` | [Home and banks](4.23.6-home-banks.md) |
-| 4.23.7 | `todo` | [Bank CRUD](4.23.7-bank-crud.md) |
+| 4.23.7 | `done` | [Bank CRUD](4.23.7-bank-crud.md) |
 | 4.23.8 | `todo` | [Add spend set](4.23.8-money-ops.md) |
 | 4.23.9 | `todo` | [Transfer](4.23.9-transfer.md) |
 | 4.23.10 | `todo` | [Automations](4.23.10-automations.md) |

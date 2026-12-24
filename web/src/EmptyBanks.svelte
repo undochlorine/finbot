@@ -2,12 +2,12 @@
   import { t } from "./lib/i18n";
   import type { Locale } from "./lib/locale";
 
-  let { locale }: { locale: Locale } = $props();
+  let { locale, onCreate }: { locale: Locale; onCreate: () => void } = $props();
 </script>
 
 <div class="empty">
   <p>{t(locale, "banks.empty")}</p>
-  <p class="next">{t(locale, "banks.create")}</p>
+  <button class="next" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
 </div>
 
 <style>
@@ -30,6 +30,7 @@
 
   .next {
     align-self: flex-start;
+    border: 0;
     padding: 10px 14px;
     border-radius: 12px;
     background: var(--app-button);

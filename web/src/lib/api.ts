@@ -54,6 +54,25 @@ export async function getTotals(initData: string): Promise<Total[]> {
   return body.totals;
 }
 
+export async function createBank(
+  initData: string,
+  input: { name: string; include_in_total: boolean; currency: string },
+): Promise<Bank> {
+  return request<Bank>("POST", "/v1/banks", initData, input, crypto.randomUUID());
+}
+
+export async function patchBank(
+  initData: string,
+  id: number,
+  input: { name?: string; include_in_total?: boolean },
+): Promise<Bank> {
+  return request<Bank>("PATCH", `/v1/banks/${id}`, initData, input, crypto.randomUUID());
+}
+
+export async function deleteBank(initData: string, id: number): Promise<void> {
+  await request<void>("DELETE", `/v1/banks/${id}`, initData, undefined, crypto.randomUUID());
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -86,6 +105,9 @@ async function request<T>(
       code = "internal";
     }
     throw new ApiError(resp.status, code);
+  }
+  if (resp.status === 204) {
+    return undefined as T;
   }
   return (await resp.json()) as T;
 }

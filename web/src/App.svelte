@@ -1,8 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import BankScreen from "./BankScreen.svelte";
   import Banks from "./Banks.svelte";
+  import CreateBank from "./CreateBank.svelte";
+  import DeleteBank from "./DeleteBank.svelte";
   import Home from "./Home.svelte";
-  import type { Bank, Total } from "./lib/api";
+  import RenameBank from "./RenameBank.svelte";
+  import { getMe, type Bank, type Total } from "./lib/api";
   import { t } from "./lib/i18n";
   import { loadLedger } from "./lib/ledger";
   import { locales, type Locale } from "./lib/locale";
@@ -10,20 +14,36 @@
   import { boot, chooseLocale, type Session } from "./lib/session";
 
   type Tab = "home" | "banks" | "automations" | "settings";
+  type Screen =
+    | { kind: "tabs" }
+    | { kind: "create" }
+    | { kind: "bank"; id: number }
+    | { kind: "rename"; id: number }
+    | { kind: "delete"; id: number };
 
   const platform = createPlatform();
   const tabs: Tab[] = ["home", "banks", "automations", "settings"];
 
   let session = $state<Session | { kind: "loading" }>({ kind: "loading" });
   let tab = $state<Tab>("home");
+  let screen = $state<Screen>({ kind: "tabs" });
   let saving = $state(false);
   let gateError = $state("");
   let banks = $state<Bank[]>([]);
   let totals = $state<Total[]>([]);
   let ledgerError = $state("");
   let ledgerReady = $state(false);
+  let lastCurrency = $state("USD");
+  let draftDirty = $state(false);
+  let createForm = $state<CreateBank | undefined>();
 
   const locale = $derived(session.kind === "ready" ? session.locale : "en");
+  const nested = $derived(screen.kind !== "tabs");
+  const openBank = $derived(
+    screen.kind === "bank" || screen.kind === "rename" || screen.kind === "delete"
+      ? banks.find((bank) => bank.id === screen.id)
+      : undefined,
+  );
 
   onMount(() => {
     void start();
@@ -33,6 +53,7 @@
     session = await boot(platform, import.meta.env.DEV);
     syncChrome();
     if (session.kind === "ready") {
+      lastCurrency = session.me.last_currency || "USD";
       await refreshLedger(session.initData);
     }
   }
@@ -50,15 +71,87 @@
     }
   }
 
-  function syncChrome() {
-    platform.hideBackButton();
-    if (session.kind === "ready") {
-      platform.showSettingsButton(() => {
-        tab = "settings";
-      });
+  async function refreshAfterWrite() {
+    if (session.kind !== "ready") {
       return;
     }
-    platform.hideSettingsButton();
+    await refreshLedger(session.initData);
+    try {
+      const me = await getMe(session.initData);
+      lastCurrency = me.last_currency || lastCurrency;
+      session = { ...session, me };
+    } catch {
+      return;
+    }
+  }
+
+  function syncChrome() {
+    if (session.kind !== "ready") {
+      platform.hideBackButton();
+      platform.hideMainButton();
+      platform.disableClosingConfirmation();
+      platform.hideSettingsButton();
+      return;
+    }
+    platform.showSettingsButton(() => {
+      closeScreen();
+      tab = "settings";
+    });
+    if (nested) {
+      platform.showBackButton(() => goBack());
+    } else {
+      platform.hideBackButton();
+      platform.hideMainButton();
+    }
+    if (draftDirty) {
+      platform.enableClosingConfirmation();
+    } else {
+      platform.disableClosingConfirmation();
+    }
+  }
+
+  function setDirty(dirty: boolean) {
+    draftDirty = dirty;
+    syncChrome();
+  }
+
+  function closeScreen() {
+    screen = { kind: "tabs" };
+    draftDirty = false;
+    syncChrome();
+  }
+
+  function goBack() {
+    if (screen.kind === "create") {
+      createForm?.back();
+      return;
+    }
+    if (screen.kind === "rename" || screen.kind === "delete") {
+      screen = { kind: "bank", id: screen.id };
+      draftDirty = false;
+      syncChrome();
+      return;
+    }
+    closeScreen();
+  }
+
+  function openCreate() {
+    screen = { kind: "create" };
+    platform.haptic("light");
+    syncChrome();
+  }
+
+  function openBankScreen(id: number) {
+    screen = { kind: "bank", id };
+    platform.haptic("light");
+    syncChrome();
+  }
+
+  async function afterWrite(next: Screen = { kind: "tabs" }) {
+    await refreshAfterWrite();
+    screen = next;
+    draftDirty = false;
+    syncChrome();
   }
 
   async function pickLanguage(next: Locale) {
@@ -71,6 +164,7 @@
       session = await chooseLocale(session.initData, next, platform.startParam());
       syncChrome();
       if (session.kind === "ready") {
+        lastCurrency = session.me.last_currency || "USD";
         await refreshLedger(session.initData);
       }
     } catch {
@@ -94,12 +188,28 @@
   }
 
   function openTab(next: Tab) {
-    if (tab === next) {
+    if (tab === next && screen.kind === "tabs") {
       return;
     }
     tab = next;
+    closeScreen();
     platform.haptic("light");
-    platform.hideBackButton();
+  }
+
+  function title(): string {
+    if (screen.kind === "create") {
+      return t(locale, "banks.create");
+    }
+    if (screen.kind === "rename") {
+      return t(locale, "bank.rename");
+    }
+    if (screen.kind === "delete") {
+      return t(locale, "bank.delete");
+    }
+    if (screen.kind === "bank" && openBank) {
+      return openBank.name;
+    }
+    return t(locale, `tab.${tab}`);
   }
 </script>
 
@@ -131,28 +241,77 @@
 {:else}
   <div class="shell">
     <main class="screen">
-      <h1>{t(locale, `tab.${tab}`)}</h1>
-      {#if tab === "home" || tab === "banks"}
-        {#if ledgerError !== ""}
-          <p class="plain error">{ledgerError}</p>
-        {:else if ledgerReady && tab === "home"}
-          <Home {locale} {banks} {totals} />
-        {:else if ledgerReady && tab === "banks"}
-          <Banks {locale} {banks} />
-        {/if}
+      {#if nested && !platform.nativeBackButton()}
+        <button class="back" type="button" onclick={() => goBack()}>{t(locale, "common.back")}</button>
+      {/if}
+      <h1>{title()}</h1>
+      {#if ledgerError !== ""}
+        <p class="plain error">{ledgerError}</p>
+      {:else if screen.kind === "create"}
+        <CreateBank
+          bind:this={createForm}
+          {locale}
+          initData={session.initData}
+          {banks}
+          {lastCurrency}
+          {platform}
+          onCreated={() => afterWrite()}
+          onCancel={closeScreen}
+          onDirty={setDirty}
+        />
+      {:else if screen.kind === "bank" && openBank}
+        <BankScreen
+          {locale}
+          initData={session.initData}
+          bank={openBank}
+          {platform}
+          onChanged={() => refreshAfterWrite()}
+          onRename={() => {
+            screen = { kind: "rename", id: openBank.id };
+            syncChrome();
+          }}
+          onDelete={() => {
+            screen = { kind: "delete", id: openBank.id };
+            syncChrome();
+          }}
+        />
+      {:else if screen.kind === "rename" && openBank}
+        <RenameBank
+          {locale}
+          initData={session.initData}
+          bank={openBank}
+          {banks}
+          {platform}
+          onRenamed={() => afterWrite({ kind: "bank", id: openBank.id })}
+          onDirty={setDirty}
+        />
+      {:else if screen.kind === "delete" && openBank}
+        <DeleteBank
+          {locale}
+          initData={session.initData}
+          bank={openBank}
+          {platform}
+          onDeleted={() => afterWrite()}
+        />
+      {:else if ledgerReady && tab === "home"}
+        <Home {locale} {banks} {totals} onCreate={openCreate} onOpen={openBankScreen} />
+      {:else if ledgerReady && tab === "banks"}
+        <Banks {locale} {banks} onCreate={openCreate} onOpen={openBankScreen} />
       {/if}
     </main>
-    <nav class="tabs" aria-label="Finbot">
-      {#each tabs as item (item)}
-        <button
-          class={["tab", tab === item && "active"]}
-          type="button"
-          onclick={() => openTab(item)}
-        >
-          {t(locale, `tab.${item}`)}
-        </button>
-      {/each}
-    </nav>
+    {#if !nested}
+      <nav class="tabs" aria-label="Finbot">
+        {#each tabs as item (item)}
+          <button
+            class={["tab", tab === item && "active"]}
+            type="button"
+            onclick={() => openTab(item)}
+          >
+            {t(locale, `tab.${item}`)}
+          </button>
+        {/each}
+      </nav>
+    {/if}
   </div>
 {/if}
 
@@ -190,6 +349,16 @@
     padding-bottom: var(--app-safe-bottom);
     padding-left: calc(20px + var(--app-safe-left));
     padding-right: calc(20px + var(--app-safe-right));
+  }
+
+  .back {
+    display: inline-block;
+    margin: 0 0 10px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--app-link);
+    font-weight: 650;
   }
 
   h1 {

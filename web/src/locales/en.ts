@@ -23,6 +23,22 @@ export const en = {
   "bank.header_excluded": "{name} (not in total):",
   "bank.in_total": "In total",
   "bank.not_in_total": "Not in total",
+  "bank.ask_name": "What should this bank be called?",
+  "bank.ask_include": "Count this bank in your total?",
+  "bank.ask_currency": "Choose a currency.",
+  "bank.currency_hint": "For a different one, type its code, for example UAH.",
+  "bank.invalid_name": "Bank name can't be empty.",
+  "bank.name_taken": "You already have a bank named \"{name}\". Choose a different name.",
+  "bank.invalid_currency":
+    "That is not a currency I can use. Choose a button, or type a 3-letter ISO code such as UAH. USDT is also allowed.",
+  "bank.rename": "Rename",
+  "bank.toggle": "Toggle total",
+  "bank.delete": "Delete",
+  "bank.ask_rename": "What should \"{name}\" be called?",
+  "bank.ask_delete": "Delete \"{name}\"? This cannot be undone.",
+  "bank.continue": "Continue",
+  "bank.save": "Save",
+  "bank.currency_placeholder": "UAH",
 } as const;
 
 export type CopyKey = keyof typeof en;

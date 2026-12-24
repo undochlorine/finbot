@@ -114,7 +114,9 @@ Do **not** store money as `float64`. Do not put Telegram `Update` types inside `
 
 Bodies use domain ids, currency codes, and integer cents. Mutating `POST` / `PATCH` / `DELETE` require `Idempotency-Key`. Replay of the same key and user returns the first stored result (`WEBAPP_IDEMPOTENCY_TTL`, default `24h`) and does not apply money twice. Quote and automation preview write nothing and do not require that header.
 
-FX quote returns dest cents and the rate label. Confirm sends `confirmed_dest_cents`. A moved quote is `quote_moved` and writes nothing. `GET /` is a placeholder page until `4.23.5`. `GET /health` returns `200`.
+FX quote returns dest cents and the rate label. Confirm sends `confirmed_dest_cents`. A moved quote is `quote_moved` and writes nothing. `GET /` serves the Mini App shell. `GET /health` returns `200`.
+
+The Mini App creates a bank with `POST /v1/banks` (`CreateBank`: name, include flag, currency; first balance `0`). Rename and toggle go through `PATCH /v1/banks/{id}` (`Rename` and `Toggle`). Delete is `DELETE /v1/banks/{id}` after confirm. A taken name is `bank_name_taken` and does not overwrite.
 
 ## Domain sketches
 

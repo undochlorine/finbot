@@ -198,6 +198,57 @@ func TestHTTPCreateAddAndIsolation(t *testing.T) {
 	require.Equal(t, domain.Money(2000), bank.Balances[0].AmountCents)
 }
 
+func TestHTTPRenameToggleDeleteAndDuplicateName(t *testing.T) {
+	api := startAPI(t)
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, "crud-create", map[string]any{
+		"name":             "Holiday",
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+	require.Equal(t, "Holiday", bank.Name)
+	require.True(t, bank.IncludeInTotal)
+	require.Len(t, bank.Balances, 1)
+	require.Equal(t, domain.Money(0), bank.Balances[0].AmountCents)
+
+	dup := api.do(t, http.MethodPost, "/v1/banks", userA, "crud-dup", map[string]any{
+		"name":             "holiday",
+		"include_in_total": false,
+		"currency":         "EUR",
+	})
+	require.Equal(t, http.StatusConflict, dup.Status)
+	require.Equal(t, "bank_name_taken", decodeCodeBytes(t, dup.Body))
+
+	listed := api.do(t, http.MethodGet, "/v1/banks", userA, "", nil)
+	require.Equal(t, http.StatusOK, listed.Status)
+	var banks banksBody
+	require.NoError(t, json.Unmarshal(listed.Body, &banks))
+	require.Len(t, banks.Banks, 1)
+	require.Equal(t, "Holiday", banks.Banks[0].Name)
+
+	renamed := api.do(t, http.MethodPatch, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "crud-rename", map[string]any{
+		"name": "HOLIDAY",
+	})
+	require.Equal(t, http.StatusOK, renamed.Status)
+	require.NoError(t, json.Unmarshal(renamed.Body, &bank))
+	require.Equal(t, "HOLIDAY", bank.Name)
+
+	toggled := api.do(t, http.MethodPatch, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "crud-toggle", map[string]any{
+		"include_in_total": false,
+	})
+	require.Equal(t, http.StatusOK, toggled.Status)
+	require.NoError(t, json.Unmarshal(toggled.Body, &bank))
+	require.False(t, bank.IncludeInTotal)
+
+	deleted := api.do(t, http.MethodDelete, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "crud-delete", nil)
+	require.Equal(t, http.StatusNoContent, deleted.Status)
+
+	gone := api.do(t, http.MethodGet, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "", nil)
+	require.Equal(t, http.StatusNotFound, gone.Status)
+}
+
 func TestHTTPTransferQuoteMovedWritesNothing(t *testing.T) {
 	api := startAPI(t)
 	api.seedRates(t, map[string]string{"USD": "1", "UAH": "40"})

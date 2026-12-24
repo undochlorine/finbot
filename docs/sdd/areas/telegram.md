@@ -201,3 +201,15 @@ The table is a **baseline**, not a closed list. An implementer may add other off
 | Transferred | 💸 |
 
 **No emoji** on `/help` lines, command-menu descriptions, errors, wizard prompts, `Canceled.`, or `Nothing to cancel.`. Lists (`/banks` `/total` `/all` `/bank`) may get a single restrained marker if it stays scannable.
+
+## Mini App
+
+The Mini App is a second client of the same service use cases. Chat commands above stay unchanged. A Mini App write does not post an outcome to the chat.
+
+Home shows grouped totals and every bank. Banks lists every bank. A card shows the include flag and one line per currency, zeros included. Display matches chat cards. Totals never convert. Empty ledger offers create bank.
+
+Create: name → include yes/no → currency (`€`, `$`, `USDT`, plus `last_currency` when it is outside those three, plus a typed ISO/`USDT` code). Insert only after a valid code. First balance is `0`. A duplicate name (case-insensitive) stays on the name field and does not overwrite.
+
+Tap a bank to rename, toggle include-in-total, or delete. Rename is unique per user; recasing the same bank is allowed. Toggle flips `include_in_total` for every balance in that bank. Delete asks for confirm, then the bank and its balances go. Home and the list refresh after each write.
+
+Telegram MainButton is the primary confirm on each form. Closing confirmation is on while a create or rename draft is dirty. A local browser without Mini App `initData` uses in-app Back and confirm buttons.
