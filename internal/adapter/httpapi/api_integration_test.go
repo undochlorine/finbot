@@ -198,6 +198,76 @@ func TestHTTPCreateAddAndIsolation(t *testing.T) {
 	require.Equal(t, domain.Money(2000), bank.Balances[0].AmountCents)
 }
 
+func TestHTTPMoneyOpsMatchChat(t *testing.T) {
+	api := startAPI(t)
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, "ops-create", map[string]any{
+		"name":             "Holiday",
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+
+	added := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "ops-add-pln", map[string]any{
+		"currency":     "PLN",
+		"amount_cents": 1050,
+	})
+	require.Equal(t, http.StatusOK, added.Status)
+	require.NoError(t, json.Unmarshal(added.Body, &bank))
+	require.Equal(t, domain.Money(1050), amountOf(t, bank, "PLN"))
+	require.Equal(t, domain.Money(0), amountOf(t, bank, "USD"))
+
+	me := api.do(t, http.MethodGet, "/v1/me", userA, "", nil)
+	require.Equal(t, http.StatusOK, me.Status)
+	var profile meBody
+	require.NoError(t, json.Unmarshal(me.Body, &profile))
+	require.Equal(t, "PLN", profile.LastCurrency)
+
+	missing := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/spend", bank.ID), userA, "ops-spend-missing", map[string]any{
+		"currency":     "EUR",
+		"amount_cents": 100,
+	})
+	require.Equal(t, http.StatusConflict, missing.Status)
+	require.Equal(t, "currency_not_in_bank", decodeCodeBytes(t, missing.Body))
+
+	got := api.do(t, http.MethodGet, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "", nil)
+	require.Equal(t, http.StatusOK, got.Status)
+	require.NoError(t, json.Unmarshal(got.Body, &bank))
+	require.Equal(t, domain.Money(1050), amountOf(t, bank, "PLN"))
+	require.Len(t, bank.Balances, 2)
+
+	negAdd := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "ops-neg-add", map[string]any{
+		"currency":     "USD",
+		"amount_cents": -1,
+	})
+	require.Equal(t, http.StatusBadRequest, negAdd.Status)
+	require.Equal(t, "invalid_amount", decodeCodeBytes(t, negAdd.Body))
+
+	zero := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "ops-zero", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 0,
+	})
+	require.Equal(t, http.StatusOK, zero.Status)
+
+	setNeg := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/set", bank.ID), userA, "ops-set-neg", map[string]any{
+		"currency":     "USD",
+		"amount_cents": -500,
+	})
+	require.Equal(t, http.StatusOK, setNeg.Status)
+	require.NoError(t, json.Unmarshal(setNeg.Body, &bank))
+	require.Equal(t, domain.Money(-500), amountOf(t, bank, "USD"))
+
+	replay := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "ops-add-pln", map[string]any{
+		"currency":     "PLN",
+		"amount_cents": 1050,
+	})
+	require.Equal(t, http.StatusOK, replay.Status)
+	got = api.do(t, http.MethodGet, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "", nil)
+	require.NoError(t, json.Unmarshal(got.Body, &bank))
+	require.Equal(t, domain.Money(1050), amountOf(t, bank, "PLN"))
+}
+
 func TestHTTPRenameToggleDeleteAndDuplicateName(t *testing.T) {
 	api := startAPI(t)
 	created := api.do(t, http.MethodPost, "/v1/banks", userA, "crud-create", map[string]any{
@@ -477,6 +547,17 @@ func createBankHTTP(t *testing.T, api *apiHarness, idem, name string) bankBody {
 	var bank bankBody
 	require.NoError(t, json.Unmarshal(created.Body, &bank))
 	return bank
+}
+
+func amountOf(t *testing.T, bank bankBody, currency string) domain.Money {
+	t.Helper()
+	for _, row := range bank.Balances {
+		if row.Currency == currency {
+			return row.AmountCents
+		}
+	}
+	t.Fatalf("missing %s on %s", currency, bank.Name)
+	return 0
 }
 
 func decodeCodeBytes(t *testing.T, body []byte) string {

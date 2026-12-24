@@ -73,6 +73,30 @@ export async function deleteBank(initData: string, id: number): Promise<void> {
   await request<void>("DELETE", `/v1/banks/${id}`, initData, undefined, crypto.randomUUID());
 }
 
+export async function addMoney(
+  initData: string,
+  id: number,
+  input: { currency: string; amount_cents: number },
+): Promise<Bank> {
+  return request<Bank>("POST", `/v1/banks/${id}/add`, initData, input, crypto.randomUUID());
+}
+
+export async function spendMoney(
+  initData: string,
+  id: number,
+  input: { currency: string; amount_cents: number },
+): Promise<Bank> {
+  return request<Bank>("POST", `/v1/banks/${id}/spend`, initData, input, crypto.randomUUID());
+}
+
+export async function setMoney(
+  initData: string,
+  id: number,
+  input: { currency: string; amount_cents: number },
+): Promise<Bank> {
+  return request<Bank>("POST", `/v1/banks/${id}/set`, initData, input, crypto.randomUUID());
+}
+
 async function request<T>(
   method: string,
   path: string,

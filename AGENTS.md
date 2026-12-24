@@ -8,8 +8,8 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 
 | Field | Value |
 | --- | --- |
-| **Current step** | `4.23.8` (todo) |
-| **Last done** | `4.23.7` Bank CRUD |
+| **Current step** | `4.23.9` (todo) |
+| **Last done** | `4.23.8` Add, spend, set |
 | **MVP target** | private-use Telegram finance bot in Go + Postgres |
 | **GitHub** | `undochlorine/finbot` exists; do not push unless asked |
 | **Go module** | `finbot` until a remote exists |
@@ -93,6 +93,6 @@ Bugfix (not a numbered step): this file + `docs/sdd/requirements.md` + the area 
 
 ## Wake-up
 
-`4.23.8` is next. `Follow AGENTS.md. Let's move to step 4.23.8`.
+`4.23.9` is next. `Follow AGENTS.md. Let's move to step 4.23.9`.
 
 Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Telegram Mini App). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).

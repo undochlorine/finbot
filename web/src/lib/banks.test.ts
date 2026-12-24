@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { currencyChoices, nameTaken, normalizeCurrencyInput, trimBankName } from "./banks";
+import {
+  addCurrencyButtons,
+  currencyChoices,
+  nameTaken,
+  normalizeCurrencyInput,
+  spendCurrencyButtons,
+  trimBankName,
+} from "./banks";
 
 const banks = [
   { id: 1, name: "Travelling" },
@@ -47,5 +54,44 @@ describe("normalizeCurrencyInput", () => {
     expect(normalizeCurrencyInput("dollar")).toBe("");
     expect(normalizeCurrencyInput("BTC")).toBe("");
     expect(normalizeCurrencyInput("")).toBe("");
+  });
+});
+
+describe("addCurrencyButtons", () => {
+  it("shows bank balances first, then the picker minus codes already shown", () => {
+    expect(
+      addCurrencyButtons(
+        [
+          { currency: "UAH", amount_cents: 100 },
+          { currency: "USD", amount_cents: 0 },
+        ],
+        "UAH",
+      ),
+    ).toEqual({ existing: ["USD", "UAH"], picker: ["EUR", "USDT"] });
+  });
+
+  it("keeps last_currency on the picker when the bank does not already have it", () => {
+    expect(addCurrencyButtons([{ currency: "USD", amount_cents: 0 }], "PLN")).toEqual({
+      existing: ["USD"],
+      picker: ["EUR", "USDT", "PLN"],
+    });
+  });
+
+  it("still offers the currency step when the bank has one balance", () => {
+    expect(addCurrencyButtons([{ currency: "USD", amount_cents: 0 }], "USD")).toEqual({
+      existing: ["USD"],
+      picker: ["EUR", "USDT"],
+    });
+  });
+});
+
+describe("spendCurrencyButtons", () => {
+  it("offers only currencies already on the bank", () => {
+    expect(
+      spendCurrencyButtons([
+        { currency: "USDT", amount_cents: 0 },
+        { currency: "EUR", amount_cents: 200 },
+      ]),
+    ).toEqual(["EUR", "USDT"]);
   });
 });

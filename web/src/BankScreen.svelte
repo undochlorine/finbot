@@ -11,6 +11,9 @@
     bank,
     platform,
     onChanged,
+    onAdd,
+    onSpend,
+    onSet,
     onRename,
     onDelete,
   }: {
@@ -19,6 +22,9 @@
     bank: Bank;
     platform: Platform;
     onChanged: () => Promise<void>;
+    onAdd: () => void;
+    onSpend: () => void;
+    onSet: () => void;
     onRename: () => void;
     onDelete: () => void;
   } = $props();
@@ -47,6 +53,9 @@
 <section class="detail">
   <BankCard {bank} {locale} />
   <div class="actions">
+    <button class="choice" type="button" onclick={onAdd}>{t(locale, "bank.add")}</button>
+    <button class="choice" type="button" onclick={onSpend}>{t(locale, "bank.spend")}</button>
+    <button class="choice" type="button" onclick={onSet}>{t(locale, "bank.set")}</button>
     <button class="choice" type="button" onclick={onRename}>{t(locale, "bank.rename")}</button>
     <button class="choice" type="button" disabled={saving} onclick={() => toggle()}>
       {t(locale, "bank.toggle")}

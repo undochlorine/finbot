@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney } from "./money";
+import { currencyUnit, formatMoney, parseMoney } from "./money";
 
 describe("formatMoney", () => {
   it.each([
@@ -18,5 +18,52 @@ describe("formatMoney", () => {
     { cents: 1000, code: "JPY", want: "10.00 JPY" },
   ])("formats $cents $code as $want", ({ cents, code, want }) => {
     expect(formatMoney(cents, code)).toBe(want);
+  });
+});
+
+describe("parseMoney", () => {
+  it.each([
+    { in: "10", want: 1000 },
+    { in: "10.5", want: 1050 },
+    { in: "10.50", want: 1050 },
+    { in: "100", want: 10000 },
+    { in: "100.5", want: 10050 },
+    { in: "100.50", want: 10050 },
+    { in: "0", want: 0 },
+    { in: "0.00", want: 0 },
+    { in: "  8.09  ", want: 809 },
+    { in: "-12.50", want: -1250 },
+    { in: "+3.2", want: 320 },
+  ])("parses $in as $want cents", ({ in: raw, want }) => {
+    expect(parseMoney(raw)).toBe(want);
+  });
+
+  it.each(["", "  ", "abc", "1.234", "100.", ".50", "1,00", "$100", "100 USD", "-", "1 00"])(
+    "rejects %j as an invalid amount",
+    (raw) => {
+      expect(parseMoney(raw)).toBeNull();
+    },
+  );
+
+  it("keeps the largest JSON-safe cent amounts chat would also accept", () => {
+    expect(parseMoney("90071992547409.91")).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseMoney("-90071992547409.91")).toBe(Number.MIN_SAFE_INTEGER);
+  });
+
+  it("rejects amounts whose cents cannot travel as a JSON number without rounding", () => {
+    expect(parseMoney("90071992547409.92")).toBeNull();
+    expect(parseMoney("92233720368547758.07")).toBeNull();
+    expect(parseMoney("-92233720368547758.08")).toBeNull();
+  });
+});
+
+describe("currencyUnit", () => {
+  it.each([
+    { code: "USD", want: "$" },
+    { code: "EUR", want: "€" },
+    { code: "PLN", want: "PLN" },
+    { code: "USDT", want: "USDT" },
+  ])("names $code as $want", ({ code, want }) => {
+    expect(currencyUnit(code)).toBe(want);
   });
 });

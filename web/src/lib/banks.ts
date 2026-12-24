@@ -1,3 +1,5 @@
+import { sortBalances } from "./money";
+
 const pickerCodes = ["EUR", "USD", "USDT"] as const;
 
 export function trimBankName(name: string): string {
@@ -37,6 +39,20 @@ export function normalizeCurrencyInput(raw: string): string {
     return code;
   }
   return "";
+}
+
+export function addCurrencyButtons(
+  balances: { currency: string }[],
+  last: string,
+): { existing: string[]; picker: string[] } {
+  const existing = sortBalances(balances).map((row) => row.currency);
+  const shown = new Set(existing);
+  const picker = currencyChoices(last).filter((code) => !shown.has(code));
+  return { existing, picker };
+}
+
+export function spendCurrencyButtons(balances: { currency: string }[]): string[] {
+  return sortBalances(balances).map((row) => row.currency);
 }
 
 export function currencyButtonLabel(code: string): string {

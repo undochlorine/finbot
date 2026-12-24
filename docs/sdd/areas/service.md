@@ -118,6 +118,8 @@ FX quote returns dest cents and the rate label. Confirm sends `confirmed_dest_ce
 
 The Mini App creates a bank with `POST /v1/banks` (`CreateBank`: name, include flag, currency; first balance `0`). Rename and toggle go through `PATCH /v1/banks/{id}` (`Rename` and `Toggle`). Delete is `DELETE /v1/banks/{id}` after confirm. A taken name is `bank_name_taken` and does not overwrite.
 
+The Mini App adds, spends, and sets with `POST /v1/banks/{id}/add`, `/spend`, and `/set`. The body is a currency code and integer cents. The client parses a typed number into cents and rejects a currency token on the amount. Add and set may name a currency that is not yet on the bank. Spend of a missing currency is `currency_not_in_bank` and writes nothing. Negative add/spend cents are `invalid_amount`. Each submit sends a new `Idempotency-Key`. Replay of the same key returns the first result and does not apply money twice. These calls use the same `Add`, `Spend`, and `Set` use cases as chat.
+
 ## Domain sketches
 
 ```go

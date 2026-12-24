@@ -39,6 +39,21 @@ export const en = {
   "bank.continue": "Continue",
   "bank.save": "Save",
   "bank.currency_placeholder": "UAH",
+  "bank.add": "Add",
+  "bank.spend": "Spend",
+  "bank.set": "Set",
+  "bank.ask_add_currency": "Which currency should I add to \"{name}\"?",
+  "bank.ask_spend_currency": "Which currency should I spend from \"{name}\"?",
+  "bank.ask_set_currency": "Which currency should I set in \"{name}\"?",
+  "bank.ask_add_amount": "How much should I add to \"{name}\" ({unit})?",
+  "bank.ask_spend_amount": "How much should I spend from \"{name}\" ({unit})?",
+  "bank.ask_set_amount": "What should \"{name}\" be set to ({unit})?",
+  "bank.invalid_amount": "That amount isn't valid. Send a number like 100 or 12.50.",
+  "bank.currency_missing": "\"{name}\" has no {currency}.",
+  "bank.added": "Added {amount} to \"{name}\". Balance is {balance}.",
+  "bank.spent": "Spent {amount} from \"{name}\". Balance is {balance}.",
+  "bank.set_to": "Set \"{name}\" to {balance}.",
+  "bank.done": "Done",
 } as const;
 
 export type CopyKey = keyof typeof en;

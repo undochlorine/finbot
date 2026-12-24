@@ -5,7 +5,9 @@
   import CreateBank from "./CreateBank.svelte";
   import DeleteBank from "./DeleteBank.svelte";
   import Home from "./Home.svelte";
+  import MoneyOp from "./MoneyOp.svelte";
   import RenameBank from "./RenameBank.svelte";
+  import type { MoneyFlow } from "./lib/ops";
   import { getMe, type Bank, type Total } from "./lib/api";
   import { t } from "./lib/i18n";
   import { loadLedger } from "./lib/ledger";
@@ -19,7 +21,8 @@
     | { kind: "create" }
     | { kind: "bank"; id: number }
     | { kind: "rename"; id: number }
-    | { kind: "delete"; id: number };
+    | { kind: "delete"; id: number }
+    | { kind: "money"; id: number; flow: MoneyFlow };
 
   const platform = createPlatform();
   const tabs: Tab[] = ["home", "banks", "automations", "settings"];
@@ -36,11 +39,15 @@
   let lastCurrency = $state("USD");
   let draftDirty = $state(false);
   let createForm = $state<CreateBank | undefined>();
+  let moneyForm = $state<MoneyOp | undefined>();
 
   const locale = $derived(session.kind === "ready" ? session.locale : "en");
   const nested = $derived(screen.kind !== "tabs");
   const openBank = $derived(
-    screen.kind === "bank" || screen.kind === "rename" || screen.kind === "delete"
+    screen.kind === "bank" ||
+    screen.kind === "rename" ||
+    screen.kind === "delete" ||
+    screen.kind === "money"
       ? banks.find((bank) => bank.id === screen.id)
       : undefined,
   );
@@ -132,6 +139,13 @@
       syncChrome();
       return;
     }
+    if (screen.kind === "money") {
+      if (moneyForm?.back()) {
+        return;
+      }
+      void afterWrite({ kind: "bank", id: screen.id });
+      return;
+    }
     closeScreen();
   }
 
@@ -143,6 +157,12 @@
 
   function openBankScreen(id: number) {
     screen = { kind: "bank", id };
+    platform.haptic("light");
+    syncChrome();
+  }
+
+  function openMoney(id: number, flow: MoneyFlow) {
+    screen = { kind: "money", id, flow };
     platform.haptic("light");
     syncChrome();
   }
@@ -206,6 +226,16 @@
     if (screen.kind === "delete") {
       return t(locale, "bank.delete");
     }
+    if (screen.kind === "money") {
+      switch (screen.flow) {
+        case "add":
+          return t(locale, "bank.add");
+        case "spend":
+          return t(locale, "bank.spend");
+        case "set":
+          return t(locale, "bank.set");
+      }
+    }
     if (screen.kind === "bank" && openBank) {
       return openBank.name;
     }
@@ -266,6 +296,9 @@
           bank={openBank}
           {platform}
           onChanged={() => refreshAfterWrite()}
+          onAdd={() => openMoney(openBank.id, "add")}
+          onSpend={() => openMoney(openBank.id, "spend")}
+          onSet={() => openMoney(openBank.id, "set")}
           onRename={() => {
             screen = { kind: "rename", id: openBank.id };
             syncChrome();
@@ -274,6 +307,18 @@
             screen = { kind: "delete", id: openBank.id };
             syncChrome();
           }}
+        />
+      {:else if screen.kind === "money" && openBank}
+        <MoneyOp
+          bind:this={moneyForm}
+          {locale}
+          initData={session.initData}
+          bank={openBank}
+          {lastCurrency}
+          flow={screen.flow}
+          {platform}
+          onDone={() => afterWrite({ kind: "bank", id: openBank.id })}
+          onDirty={setDirty}
         />
       {:else if screen.kind === "rename" && openBank}
         <RenameBank
