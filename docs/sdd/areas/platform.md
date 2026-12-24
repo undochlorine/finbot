@@ -59,4 +59,5 @@ Branch protection should require `common`, not `deploy`. Human runbook: [`README
 | --- | --- |
 | Rate limit / replicas / partitioning | [`4.09`](../steps/4.09-load.md) |
 | Dashboards / metrics backend | [`4.17`](../steps/4.17-dashboards.md) |
+| Mini App `cmd/web` + public HTTPS | [`4.23`](../steps/4.23-mini-app.md) |
 | `cmd/bot`, `cmd/worker`, `cmd/web` | [`4.21`](../steps/4.21-modular-binaries.md) |

@@ -8,7 +8,7 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 
 | Field | Value |
 | --- | --- |
-| **Current step** | `4.5` (todo) |
+| **Current step** | `4.23.1` (todo) |
 | **Last done** | `4.4` Inactivity notify and delete |
 | **MVP target** | private-use Telegram finance bot in Go + Postgres |
 | **GitHub** | `undochlorine/finbot` exists; do not push unless asked |
@@ -75,11 +75,24 @@ For `let's move to step X.Y` also read `docs/sdd/requirements.md` and the step f
 | 4.22.2 | telegram, service | `docs/sdd/steps/4.22.2-automation-manage.md` |
 | 4.22.3 | telegram, persistence, service | `docs/sdd/steps/4.22.3-automation-run.md` |
 | 4.22.4 | telegram, persistence, service | `docs/sdd/steps/4.22.4-automation-fill.md` |
+| 4.23 | telegram, platform, service, billing | `docs/sdd/steps/4.23-mini-app.md` (umbrella; do not implement — start `4.23.1`) |
+| 4.23.1 | telegram, service | `docs/sdd/steps/4.23.1-product-lock.md` |
+| 4.23.2 | service, billing, telegram | `docs/sdd/steps/4.23.2-application-boundary.md` |
+| 4.23.3 | platform, service, persistence | `docs/sdd/steps/4.23.3-http-api.md` |
+| 4.23.4 | platform | `docs/sdd/steps/4.23.4-web-hosting.md` |
+| 4.23.5 | telegram, platform | `docs/sdd/steps/4.23.5-miniapp-shell.md` |
+| 4.23.6 | telegram, service | `docs/sdd/steps/4.23.6-home-banks.md` |
+| 4.23.7 | telegram, service | `docs/sdd/steps/4.23.7-bank-crud.md` |
+| 4.23.8 | telegram, service | `docs/sdd/steps/4.23.8-money-ops.md` |
+| 4.23.9 | telegram, service | `docs/sdd/steps/4.23.9-transfer.md` |
+| 4.23.10 | telegram, service | `docs/sdd/steps/4.23.10-automations.md` |
+| 4.23.11 | telegram, billing | `docs/sdd/steps/4.23.11-settings.md` |
+| 4.23.12 | telegram, platform, billing | `docs/sdd/steps/4.23.12-coexistence.md` |
 
 Bugfix (not a numbered step): this file + `docs/sdd/requirements.md` + the area that owns the package (usually `telegram` and/or `service`). Skip `legacy/` and skip 4.x files unless the bug is a Stage 4 hook.
 
 ## Wake-up
 
-`4.5` is next. `Follow AGENTS.md. Let's move to step 4.5`.
+`4.23.1` is next. `Follow AGENTS.md. Let's move to step 4.23.1`.
 
-Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Currencies and FX). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).
+Product rules: [`docs/sdd/requirements.md`](docs/sdd/requirements.md) (Telegram Mini App). Stage 4 index: [`docs/sdd/steps/README.md`](docs/sdd/steps/README.md). Human run/CI: [`README.md`](README.md).
