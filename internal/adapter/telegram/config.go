@@ -10,8 +10,9 @@ import (
 )
 
 type Config struct {
-	Token string `env:"TOKEN"`
-	TTL   string `env:"TTL" envDefault:"1h"`
+	Token  string `env:"TOKEN"`
+	TTL    string `env:"TTL" envDefault:"1h"`
+	WebURL string
 }
 
 type AdminConfig struct {

@@ -10,7 +10,7 @@ Telegram bot that lets a user split money into named **banks** (Travelling, Gift
 
 **Stages 0–3 (done):** clean Go, per-user SQLite, full bank CRUD/ops via Telegram, then a hardened private MVP (lint, persistence, docs, feedback, chat hygiene, write-path foundations, per-user command queue, sparse emojis, `/rename`, same-currency `/transfer`). Everyone still has **full banks**. No paywall.
 
-**Stage 4 (public product):** Postgres, Redis, hosting, Telegram Mini App (`4.23`, next), trial → limited free tier, payments, Telegram admin, history/tips, i18n, multi-currency, growth programs, automations, dashboards, landing + web admin + channel, then a modular monolith (`cmd/bot`, `cmd/worker`, `cmd/web`). `4.23` already introduces `cmd/web` for the Mini App; `4.21` later extracts `cmd/worker`. Extract network microservices only if load or team size requires it.
+**Stage 4 (public product):** Postgres, Redis, hosting, Telegram Mini App (`4.23`, done), trial → limited free tier (`4.5`, next), payments, Telegram admin, history/tips, i18n, multi-currency, growth programs, automations, dashboards, landing + web admin + channel, then a modular monolith (`cmd/bot`, `cmd/worker`, `cmd/web`). `4.23` already introduces `cmd/web` for the Mini App; `4.21` later extracts `cmd/worker`. Extract network microservices only if load or team size requires it.
 
 Step numbering: `2.x` is the Telegram MVP stage. Product “stage 2” is `4.x`.
 
@@ -137,13 +137,13 @@ Specified 2026-12-23. Work is split: `4.22.1` model → `4.22.2` manage → `4.2
 
 ### Telegram Mini App
 
-Specified 2026-12-24. Work is split: `4.23.1` product lock → `4.23.2` service boundary → `4.23.3` HTTP API → `4.23.4` HTTPS hosting → `4.23.5` shell → `4.23.6`–`4.23.11` ledger screens → `4.23.12` chat coexistence. `4.23` is the next Stage 4 pickup, ahead of `4.5`.
+Specified 2026-12-24. Work is split: `4.23.1` product lock → `4.23.2` service boundary → `4.23.3` HTTP API → `4.23.4` HTTPS hosting → `4.23.5` shell → `4.23.6`–`4.23.11` ledger screens → `4.23.12` chat coexistence. `4.23` is done. Next Stage 4 pickup is `4.5`.
 
 - **Surfaces.** Mini App is the daily ledger UI. Chat keeps every slash command, shortcut, wizard, and notification. A Mini App write does not post an outcome to the chat.
 - **Architecture.** Service use cases stay the product API. Chat remains a Telegram adapter. Mini App is Svelte + Vite static files plus a JSON HTTP adapter in `cmd/web`. Telegram SDK calls sit behind a frontend `platform` module so a later website can replace chrome. Identity stays Telegram user id. A non-Telegram login is decided at the website/mobile step, not in `4.23`.
 - **Auth.** Server validates Mini App `initData` with the bot token and rejects stale `auth_date`. `WEBAPP_AUTH_TTL` is that max age. Do not reuse `BOT_TTL`. Every authenticated call upserts the user and counts as activity.
 - **Money.** Wire amounts are integer cents. Display matches `FormatMoney`. Clients do not own money rules. Mutating HTTP calls send `Idempotency-Key`.
-- **UX.** Native Telegram look from `themeParams`. Locales `en` / `ru` / `uk` / `md` from `users.locale`. Tabs: Home, Banks, Automations, Settings. v1 matches today’s chat ledger: banks, add/spend/set, transfer/FX, automations, language, feedback. No history until `4.10`. No checkout until `4.6` / `4.7`.
+- **UX.** Always dark. Locales `en` / `ru` / `uk` / `md` from `users.locale`. Tabs: Home, Banks, Automations, Settings. v1 matches today’s chat ledger: banks, add/spend/set, transfer/FX, automations, language, feedback. No history until `4.10`. No checkout until `4.6` / `4.7`.
 - **Launch.** Staging bot and production bot use different HTTPS URLs. Main Mini App, menu button, and `?startapp` open the app. v1 reads `start_param` and still opens Home.
 - **Hosting.** Second Railway service for `cmd/web` with public TLS. Bot stays a private long-poll worker, replica 1.
 - **Later clients.** Website and mobile reuse the HTTP API. They do not reuse chat FSM, shortcuts, or `v1:` callbacks.

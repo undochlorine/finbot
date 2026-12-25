@@ -1,10 +1,10 @@
 # Persistence (current)
 
-`cmd/bot` uses Postgres only. Trial/paywall **semantics** are [`billing.md`](billing.md). Schema and adapter: [`4.1.1`](../steps/4.01.1-postgres-foundation.md)–[`4.1.3`](../steps/4.01.3-postgres-cutover.md) ([umbrella](../steps/4.01-postgresql.md), [design](../../superpowers/specs/2026-09-09-postgresql-migration-design.md)). Managed instance, TLS, backups: [`4.3`](../steps/4.03-hosting.md). Partitioning: [`4.9`](../steps/4.09-load.md).
+`cmd/bot` and `cmd/web` use Postgres only. Trial/paywall **semantics** are [`billing.md`](billing.md). Schema and adapter: [`4.1.1`](../steps/4.01.1-postgres-foundation.md)–[`4.1.3`](../steps/4.01.3-postgres-cutover.md) ([umbrella](../steps/4.01-postgresql.md), [design](../../superpowers/specs/2026-09-09-postgresql-migration-design.md)). Managed instance, TLS, backups: [`4.3`](../steps/4.03-hosting.md). Partitioning: [`4.9`](../steps/4.09-load.md).
 
 ## Postgres adapter
 
-`internal/adapter/postgres` implements the `service` repository and `Transactor` ports. `cmd/bot` opens it with `DATABASE_URL`.
+`internal/adapter/postgres` implements the `service` repository and `Transactor` ports. `cmd/bot` and `cmd/web` open it with `DATABASE_URL`.
 
 | Concern | Choice |
 | --- | --- |

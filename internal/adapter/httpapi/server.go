@@ -3,10 +3,13 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -14,6 +17,8 @@ import (
 	"time"
 
 	"finbot/internal/domain"
+	"finbot/internal/text"
+	"finbot/internal/webui"
 )
 
 const (
@@ -21,13 +26,13 @@ const (
 	idempotencyHeader   = "Idempotency-Key"
 	idempotencyPrefix   = "idempotency:"
 	maxBodyBytes        = 1 << 20
-	pendingPayload      = `{"pending":true}`
-	placeholderHTML     = "<!doctype html><title>Finbot</title><p>Finbot Mini App</p>"
 	feedbackUnavailable = "feedback_unavailable"
 	invalidRequest      = "invalid_request"
 	unauthorized        = "unauthorized"
 	idempotencyRequired = "idempotency_key_required"
 	idempotencyBusy     = "idempotency_in_progress"
+	idempotencyConflict = "idempotency_key_conflict"
+	assetCacheControl   = "public, max-age=31536000, immutable"
 )
 
 type Options struct {
@@ -39,6 +44,7 @@ type Options struct {
 	Cache          Cache
 	Clock          Clock
 	Notifier       Notifier
+	Static         fs.FS
 }
 
 type Server struct {
@@ -50,6 +56,7 @@ type Server struct {
 	cache          Cache
 	clock          Clock
 	notify         Notifier
+	static         fs.FS
 }
 
 type ctxKey int
@@ -57,9 +64,10 @@ type ctxKey int
 const userKey ctxKey = 1
 
 type storedResponse struct {
-	Pending bool   `json:"pending,omitempty"`
-	Status  int    `json:"status,omitempty"`
-	Body    []byte `json:"body,omitempty"`
+	Pending     bool   `json:"pending,omitempty"`
+	RequestHash string `json:"request_hash,omitempty"`
+	Status      int    `json:"status,omitempty"`
+	Body        []byte `json:"body,omitempty"`
 }
 
 func New(opts Options) (*Server, error) {
@@ -82,6 +90,14 @@ func New(opts Options) (*Server, error) {
 	if opts.Clock == nil {
 		return nil, fmt.Errorf("clock is required")
 	}
+	static := opts.Static
+	if static == nil {
+		embedded, err := webui.FS()
+		if err != nil {
+			return nil, fmt.Errorf("static files: %w", err)
+		}
+		static = embedded
+	}
 	return &Server{
 		token:          opts.Token,
 		authTTL:        opts.AuthTTL,
@@ -91,13 +107,13 @@ func New(opts Options) (*Server, error) {
 		cache:          opts.Cache,
 		clock:          opts.Clock,
 		notify:         opts.Notifier,
+		static:         static,
 	}, nil
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.HandleFunc("GET /{$}", s.handlePlaceholder)
 	mux.Handle("GET /v1/me", s.auth(http.HandlerFunc(s.handleMe)))
 	mux.Handle("PATCH /v1/me/locale", s.auth(s.mutate(http.HandlerFunc(s.handleLocale))))
 	mux.Handle("GET /v1/totals", s.auth(http.HandlerFunc(s.handleTotals)))
@@ -119,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/automations/{id}/preview", s.auth(http.HandlerFunc(s.handlePreviewAutomation)))
 	mux.Handle("POST /v1/automations/{id}/run", s.auth(s.mutate(http.HandlerFunc(s.handleRunAutomation))))
 	mux.Handle("POST /v1/feedback", s.auth(s.mutate(http.HandlerFunc(s.handleFeedback))))
+	mux.Handle("/", s.staticHandler())
 	return mux
 }
 
@@ -127,9 +144,59 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeBytes(w, []byte("ok"))
 }
 
-func (s *Server) handlePlaceholder(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	writeBytes(w, []byte(placeholderHTML))
+func (s *Server) staticHandler() http.Handler {
+	files := http.FileServerFS(s.static)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/health" {
+			http.NotFound(w, r)
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name != "" {
+			file, err := s.static.Open(name)
+			if err == nil {
+				info, statErr := file.Stat()
+				closeErr := file.Close()
+				if statErr == nil && closeErr == nil && !info.IsDir() {
+					if strings.HasPrefix(name, "assets/") {
+						w.Header().Set("Cache-Control", assetCacheControl)
+					}
+					files.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
+		s.serveIndex(w, r)
+	})
+}
+
+func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
+	file, err := s.static.Open("index.html")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() {
+		if cerr := file.Close(); cerr != nil {
+			slog.Error("close index", slog.Any("err", cerr))
+		}
+	}()
+	info, err := file.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	seeker, ok := file.(io.ReadSeeker)
+	if !ok {
+		http.Error(w, "static file is not seekable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, "index.html", info.ModTime(), seeker)
 }
 
 func (s *Server) auth(next http.Handler) http.Handler {
@@ -162,18 +229,38 @@ func (s *Server) mutate(next http.Handler) http.Handler {
 		}
 		user := currentUser(r)
 		storeKey := idempotencyPrefix + strconv.FormatInt(int64(user.ID), 10) + ":" + key
-		if replayed, done := s.replay(w, r, storeKey); done || replayed {
+		rawBody, err := io.ReadAll(io.LimitReader(r.Body, maxBodyBytes+1))
+		if err != nil {
+			writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
+			return
+		}
+		if len(rawBody) > maxBodyBytes {
+			writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
+			return
+		}
+		if cerr := r.Body.Close(); cerr != nil {
+			slog.Error("close body", slog.Any("err", cerr))
+		}
+		r.Body = io.NopCloser(bytes.NewReader(rawBody))
+		reqHash := requestFingerprint(r.Method, r.URL.Path, rawBody)
+		if replayed, done := s.replay(w, r, storeKey, reqHash); done || replayed {
 			return
 		}
 
-		claimed, err := s.cache.SetNX(r.Context(), storeKey, []byte(pendingPayload), s.idempotencyTTL)
+		pending, err := json.Marshal(storedResponse{Pending: true, RequestHash: reqHash})
+		if err != nil {
+			slog.Error("idempotency pending", slog.Any("err", err))
+			writeAPIError(w, apiError{Status: http.StatusInternalServerError, Code: "internal"})
+			return
+		}
+		claimed, err := s.cache.SetNX(r.Context(), storeKey, pending, s.idempotencyTTL)
 		if err != nil {
 			slog.Error("idempotency setnx", slog.Any("err", err))
 			writeAPIError(w, apiError{Status: http.StatusInternalServerError, Code: "internal"})
 			return
 		}
 		if !claimed {
-			if replayed, done := s.replay(w, r, storeKey); done || replayed {
+			if replayed, done := s.replay(w, r, storeKey, reqHash); done || replayed {
 				return
 			}
 			writeAPIError(w, apiError{Status: http.StatusConflict, Code: idempotencyBusy})
@@ -183,7 +270,7 @@ func (s *Server) mutate(next http.Handler) http.Handler {
 		rec := &captureWriter{header: make(http.Header), status: http.StatusOK}
 		next.ServeHTTP(rec, r)
 		body := rec.body.Bytes()
-		stored, err := json.Marshal(storedResponse{Status: rec.status, Body: body})
+		stored, err := json.Marshal(storedResponse{RequestHash: reqHash, Status: rec.status, Body: body})
 		if err != nil {
 			slog.Error("idempotency encode", slog.Any("err", err))
 		} else if err := s.cache.Set(r.Context(), storeKey, stored, s.idempotencyTTL); err != nil {
@@ -195,7 +282,7 @@ func (s *Server) mutate(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) replay(w http.ResponseWriter, r *http.Request, storeKey string) (bool, bool) {
+func (s *Server) replay(w http.ResponseWriter, r *http.Request, storeKey, reqHash string) (bool, bool) {
 	raw, ok, err := s.cache.Get(r.Context(), storeKey)
 	if err != nil {
 		slog.Error("idempotency get", slog.Any("err", err))
@@ -209,13 +296,23 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request, storeKey string)
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return false, false
 	}
+	if stored.RequestHash != "" && stored.RequestHash != reqHash {
+		writeAPIError(w, apiError{Status: http.StatusConflict, Code: idempotencyConflict})
+		return true, true
+	}
 	if stored.Pending || stored.Status == 0 {
-		return true, false
+		writeAPIError(w, apiError{Status: http.StatusConflict, Code: idempotencyBusy})
+		return true, true
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(stored.Status)
 	writeBytes(w, stored.Body)
 	return true, true
+}
+
+func requestFingerprint(method, path string, body []byte) string {
+	sum := sha256.Sum256([]byte(method + "\n" + path + "\n" + string(body)))
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -308,24 +405,19 @@ func (s *Server) handlePatchBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := currentUser(r).ID
-	bank, err := s.svc.Get(r.Context(), userID, id)
+	if body.Name == nil && body.IncludeInTotal == nil {
+		bank, err := s.svc.Get(r.Context(), userID, id)
+		if err != nil {
+			writeMappedError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, bankJSON(bank))
+		return
+	}
+	bank, err := s.svc.UpdateBank(r.Context(), userID, id, body.Name, body.IncludeInTotal)
 	if err != nil {
 		writeMappedError(w, err)
 		return
-	}
-	if body.Name != nil {
-		bank, err = s.svc.Rename(r.Context(), userID, id, *body.Name)
-		if err != nil {
-			writeMappedError(w, err)
-			return
-		}
-	}
-	if body.IncludeInTotal != nil && bank.IncludeInTotal != *body.IncludeInTotal {
-		bank, err = s.svc.Toggle(r.Context(), userID, id)
-		if err != nil {
-			writeMappedError(w, err)
-			return
-		}
 	}
 	writeJSON(w, http.StatusOK, bankJSON(bank))
 }
@@ -381,12 +473,22 @@ func (s *Server) handleQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := currentUser(r).ID
-	if _, err := s.svc.Get(r.Context(), userID, body.FromBankID); err != nil {
+	from, err := s.svc.Get(r.Context(), userID, body.FromBankID)
+	if err != nil {
 		writeMappedError(w, err)
 		return
 	}
 	if _, err := s.svc.Get(r.Context(), userID, body.ToBankID); err != nil {
 		writeMappedError(w, err)
+		return
+	}
+	source, err := domain.ParseCurrency(body.FromCurrency)
+	if err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	if _, ok := from.Amount(source); !ok {
+		writeMappedError(w, domain.ErrCurrencyNotInBank)
 		return
 	}
 	dest, label, err := s.svc.Convert(r.Context(), body.FromCurrency, body.ToCurrency, body.AmountCents)
@@ -567,8 +669,8 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	text := strings.TrimSpace(body.Body)
-	if text == "" {
+	bodyText := strings.TrimSpace(body.Body)
+	if bodyText == "" {
 		writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
 		return
 	}
@@ -577,10 +679,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := currentUser(r)
-	msg := fmt.Sprintf("Feedback from %d:\n\n%s", user.ID, text)
-	if user.Username != "" {
-		msg = fmt.Sprintf("Feedback from %d (@%s):\n\n%s", user.ID, user.Username, text)
-	}
+	msg := text.FeedbackForward(int64(user.ID), user.Username, bodyText)
 	if err := s.notify.Notify(r.Context(), s.adminID, msg); err != nil {
 		slog.Error("feedback", slog.Any("err", err))
 		writeAPIError(w, apiError{Status: http.StatusInternalServerError, Code: "internal"})
@@ -611,6 +710,10 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dest any) bool {
 	dec := json.NewDecoder(io.LimitReader(r.Body, maxBodyBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dest); err != nil {
+		writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
+		return false
+	}
+	if dec.More() {
 		writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
 		return false
 	}

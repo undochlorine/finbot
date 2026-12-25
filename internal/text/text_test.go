@@ -78,6 +78,37 @@ func TestStartPointsToHelp(t *testing.T) {
 	}
 }
 
+func TestStartAndHelpMentionOpenApp(t *testing.T) {
+	tests := []struct {
+		locale string
+		want   string
+	}{
+		{locale: domain.LocaleEN, want: "Open app"},
+		{locale: domain.LocaleRU, want: "Открыть приложение"},
+		{locale: domain.LocaleUK, want: "Відкрити застосунок"},
+		{locale: domain.LocaleMD, want: "Дескиде апликация"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.locale, func(t *testing.T) {
+			c := For(tt.locale)
+			if c.OpenApp != tt.want {
+				t.Fatalf("OpenApp = %q, want %q", c.OpenApp, tt.want)
+			}
+			if !strings.Contains(c.Start, tt.want) {
+				t.Fatalf("%s start missing %q", tt.locale, tt.want)
+			}
+			if !strings.Contains(c.Help, tt.want) {
+				t.Fatalf("%s help missing %q", tt.locale, tt.want)
+			}
+			for _, cmd := range []string{"/start", "/help", "/add", "/bank"} {
+				if !strings.Contains(c.Help, cmd) {
+					t.Fatalf("%s help dropped %s", tt.locale, cmd)
+				}
+			}
+		})
+	}
+}
+
 func TestHelpMentionsCommandShortcuts(t *testing.T) {
 	if !strings.Contains(Help, "/newbank Holiday fund") {
 		t.Fatal("help should show a command-plus-name example")

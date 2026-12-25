@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"sort"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,36 +23,88 @@ func TestValidateInitData(t *testing.T) {
 	ttl := 24 * time.Hour
 	userJSON := `{"id":42,"username":"alice"}`
 
-	t.Run("accepts a fresh signed payload", func(t *testing.T) {
-		raw := signInitData(t, testBotToken, now, userJSON)
-		got, err := validateInitData(raw, testBotToken, now, ttl)
-		require.NoError(t, err)
-		require.Equal(t, initUser{ID: 42, Username: "alice"}, got)
-	})
+	tests := []struct {
+		name    string
+		raw     func(t *testing.T) string
+		want    initUser
+		wantErr bool
+	}{
+		{
+			name: "accepts a fresh signed payload",
+			raw: func(t *testing.T) string {
+				return signInitData(t, testBotToken, now, userJSON)
+			},
+			want: initUser{ID: 42, Username: "alice"},
+		},
+		{
+			name: "rejects a bad hash",
+			raw: func(t *testing.T) string {
+				raw := signInitData(t, testBotToken, now, userJSON)
+				values, err := url.ParseQuery(raw)
+				require.NoError(t, err)
+				values.Set("hash", "00"+values.Get("hash")[2:])
+				return values.Encode()
+			},
+			wantErr: true,
+		},
+		{
+			name: "rejects expired auth_date",
+			raw: func(t *testing.T) string {
+				return signInitData(t, testBotToken, now.Add(-25*time.Hour), userJSON)
+			},
+			wantErr: true,
+		},
+		{
+			name: "rejects missing user",
+			raw: func(t *testing.T) string {
+				return signInitData(t, testBotToken, now, "")
+			},
+			wantErr: true,
+		},
+		{
+			name: "accepts auth_date one minute ahead",
+			raw: func(t *testing.T) string {
+				return signInitData(t, testBotToken, now.Add(time.Minute), userJSON)
+			},
+			want: initUser{ID: 42, Username: "alice"},
+		},
+		{
+			name: "rejects auth_date two minutes ahead",
+			raw: func(t *testing.T) string {
+				return signInitData(t, testBotToken, now.Add(2*time.Minute), userJSON)
+			},
+			wantErr: true,
+		},
+		{
+			name: "accepts a signed payload that includes signature",
+			raw: func(t *testing.T) string {
+				return signInitDataFields(t, testBotToken, now, userJSON, map[string]string{
+					"signature": "telegram-ed25519-signature",
+				})
+			},
+			want: initUser{ID: 42, Username: "alice"},
+		},
+	}
 
-	t.Run("rejects a bad hash", func(t *testing.T) {
-		raw := signInitData(t, testBotToken, now, userJSON)
-		values, err := url.ParseQuery(raw)
-		require.NoError(t, err)
-		values.Set("hash", "00"+values.Get("hash")[2:])
-		_, err = validateInitData(values.Encode(), testBotToken, now, ttl)
-		require.Error(t, err)
-	})
-
-	t.Run("rejects expired auth_date", func(t *testing.T) {
-		raw := signInitData(t, testBotToken, now.Add(-25*time.Hour), userJSON)
-		_, err := validateInitData(raw, testBotToken, now, ttl)
-		require.Error(t, err)
-	})
-
-	t.Run("rejects missing user", func(t *testing.T) {
-		raw := signInitData(t, testBotToken, now, "")
-		_, err := validateInitData(raw, testBotToken, now, ttl)
-		require.Error(t, err)
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := validateInitData(tt.raw(t), testBotToken, now, ttl)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func signInitData(t *testing.T, token string, authDate time.Time, userJSON string) string {
+	t.Helper()
+	return signInitDataFields(t, token, authDate, userJSON, nil)
+}
+
+func signInitDataFields(t *testing.T, token string, authDate time.Time, userJSON string, extra map[string]string) string {
 	t.Helper()
 	values := url.Values{}
 	values.Set("auth_date", strconv.FormatInt(authDate.Unix(), 10))
@@ -58,15 +112,28 @@ func signInitData(t *testing.T, token string, authDate time.Time, userJSON strin
 	if userJSON != "" {
 		values.Set("user", userJSON)
 	}
+	for key, value := range extra {
+		values.Set(key, value)
+	}
 	mac := hmac.New(sha256.New, []byte("WebAppData"))
 	_, err := mac.Write([]byte(token))
 	require.NoError(t, err)
 	secret := mac.Sum(nil)
 
-	check := "auth_date=" + values.Get("auth_date") + "\nquery_id=" + values.Get("query_id")
-	if userJSON != "" {
-		check += "\nuser=" + userJSON
+	checkValues := url.Values{}
+	for key, vals := range values {
+		checkValues[key] = vals
 	}
+	keys := make([]string, 0, len(checkValues))
+	for key := range checkValues {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+"="+checkValues.Get(key))
+	}
+	check := strings.Join(parts, "\n")
 	sig := hmac.New(sha256.New, secret)
 	_, err = sig.Write([]byte(check))
 	require.NoError(t, err)

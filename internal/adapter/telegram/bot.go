@@ -110,6 +110,7 @@ type Bot struct {
 	adminID domain.UserID
 	pending *PendingCommands
 	fsmTTL  time.Duration
+	webURL  string
 }
 
 func New(cfg Config, svc Service, cache Cache, client HTTPClient, opts ...bot.Option) (*Bot, error) {
@@ -132,7 +133,7 @@ func New(cfg Config, svc Service, cache Cache, client HTTPClient, opts ...bot.Op
 		return nil, fmt.Errorf("bot ttl: %w", err)
 	}
 
-	h := &Bot{svc: svc, cache: cache, pending: newPendingCommands(), fsmTTL: ttl}
+	h := &Bot{svc: svc, cache: cache, pending: newPendingCommands(), fsmTTL: ttl, webURL: cfg.WebURL}
 	defaults := []bot.Option{
 		bot.WithErrorsHandler(func(err error) {
 			slog.Error("telegram", slog.Any("err", err))
@@ -152,6 +153,7 @@ func New(cfg Config, svc Service, cache Cache, client HTTPClient, opts ...bot.Op
 	if err := h.registerMenuCommands(context.Background()); err != nil {
 		return nil, fmt.Errorf("register telegram commands: %w", err)
 	}
+	h.setDefaultMenuButton(context.Background())
 	return h, nil
 }
 

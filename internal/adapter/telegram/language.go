@@ -72,8 +72,11 @@ func (h *Bot) handleLanguageCallback(ctx context.Context, b *bot.Bot, update *mo
 	}
 	ctx = withLocale(ctx, locale)
 	msg := copyFrom(ctx).LanguageSetTo(locale)
+	var markup models.ReplyMarkup
 	if st.Flow == commandStart {
 		msg = copyFrom(ctx).Start
+		markup = h.openAppKeyboard(ctx)
+		h.setChatMenuButton(ctx, chatID)
 	}
-	h.done(ctx, b, chatID, userID, st, msg)
+	h.finish(ctx, b, chatID, userID, st, msg, markup)
 }

@@ -42,12 +42,12 @@ func (n *BotNotifier) Notify(ctx context.Context, userID domain.UserID, message 
 		ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()),
 	)
 	if err != nil {
-		return fmt.Errorf("notify request: %w", err)
+		return fmt.Errorf("notify request: %s", redactSecret(err.Error(), n.token))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := n.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("notify telegram user: %w", err)
+		return fmt.Errorf("notify telegram user: %s", redactSecret(err.Error(), n.token))
 	}
 	defer func() {
 		if cerr := resp.Body.Close(); cerr != nil {
@@ -67,4 +67,11 @@ func (n *BotNotifier) Notify(ctx context.Context, userID domain.UserID, message 
 		return fmt.Errorf("notify telegram user: not ok")
 	}
 	return nil
+}
+
+func redactSecret(msg, secret string) string {
+	if secret == "" {
+		return msg
+	}
+	return strings.ReplaceAll(msg, secret, "REDACTED")
 }

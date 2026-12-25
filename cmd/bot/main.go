@@ -84,8 +84,10 @@ func run(ctx context.Context) error {
 		rates,
 	)
 
+	botCfg := cfg.Bot
+	botCfg.WebURL = cfg.Web.URL
 	b, err := telegram.New(
-		cfg.Bot,
+		botCfg,
 		svc,
 		cache,
 		&http.Client{Timeout: telegramHTTPTimeout},

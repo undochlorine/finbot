@@ -10,6 +10,7 @@ import (
 type Catalog struct {
 	Start               string
 	Help                string
+	OpenApp             string
 	NewBankAskName      string
 	NewBankAskInclude   string
 	Yes                 string
@@ -377,6 +378,7 @@ func For(locale string) Catalog {
 var (
 	Start                     = en.Start
 	Help                      = en.Help
+	OpenApp                   = en.OpenApp
 	NewBankAskName            = en.NewBankAskName
 	NewBankAskInclude         = en.NewBankAskInclude
 	Yes                       = en.Yes

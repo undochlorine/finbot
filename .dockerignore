@@ -8,3 +8,4 @@ data
 .vscode
 bin
 dist
+web/node_modules

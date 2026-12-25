@@ -42,7 +42,7 @@ The bot keeps slash commands and results (`Added 100 to "Travelling"…`, `/bank
 | `WEBAPP_AUTH_TTL` | no | `24h` | Max age of Mini App `initData` `auth_date`. Must be `> 0`. Do not reuse `BOT_TTL`. |
 | `WEBAPP_IDEMPOTENCY_TTL` | no | `24h` | How long a mutating HTTP `Idempotency-Key` is remembered. Must be `> 0`. |
 | `HTTP_ADDR` | no | `:8080` | Listen address for `cmd/web`. When Railway sets `PORT`, `cmd/web` binds `:$PORT`. |
-| `WEB_PUBLIC_URL` | no | empty | Mini App origin (`http` or `https`, host only, no path). Local Compose default: `http://127.0.0.1:8080`. Staging and production each use that environment's public HTTPS URL. |
+| `WEB_PUBLIC_URL` | no | empty | Mini App origin (`http` or `https`, host only, no path). Local Compose default: `http://127.0.0.1:8080`. Railway `dev` and production each use that environment's public HTTPS URL. |
 
 Copy `.env.example` to `.env` for local secrets. `.env` is gitignored. Process environment wins over `ENVFILE`. Compose reads `.env` for `${BOT_TOKEN}` interpolation; the bot and web containers get in-network `DATABASE_URL` / `REDIS_URL` from `docker-compose.yml`, not the host URLs in `.env`.
 
@@ -50,7 +50,7 @@ Each TTL belongs to one kind of data. `BOT_TTL` is only the conversation FSM. Ex
 
 ## Run locally
 
-A new machine needs **Go 1.27** ([install](https://go.dev/dl/)), **Docker**, a Telegram account, and a bot token. Clone this repo and work from its root. Talk to the bot in a **private chat** (one user ↔ one bot). Keep a single process per token: two long-polling clients on the same token fight each other. Use a **dev BotFather token** locally; leave the production token on Railway.
+A new machine needs **Go 1.27** ([install](https://go.dev/dl/)), **Node 22**, **Docker**, a Telegram account, and a bot token. Clone this repo and work from its root. Talk to the bot in a **private chat** (one user ↔ one bot). Keep a single process per token: two long-polling clients on the same token fight each other. Use a **dev BotFather token** locally; leave the production token on Railway.
 
 ```bash
 git clone https://github.com/undochlorine/finbot.git
@@ -93,31 +93,33 @@ ENVFILE=.env go run ./cmd/bot
 
 ```bash
 docker compose up -d postgres redis
+make web
 ENVFILE=.env go run ./cmd/web
 ```
 
-Do not combine `make up` and `go run ./cmd/bot` with the same `BOT_TOKEN`. `cmd/web` does not long-poll Telegram.
+Do not combine `make up` and `go run ./cmd/bot` with the same `BOT_TOKEN`. `cmd/web` does not long-poll Telegram. `make up` builds the Mini App inside the image. Host `go run ./cmd/web` needs `make web` first so the shell is embedded.
 
-### Local Mini App HTTP
+### Local Mini App
 
-Until the Mini App shell ships, `GET /` is a placeholder page. Browser development of authenticated calls can use mock `initData` later. Telegram Desktop and a phone need **HTTPS**.
+`GET /` on `WEB_PUBLIC_URL` is the Mini App shell. A normal browser has no Telegram `initData`, so the shell shows a plain sign-in error and no ledger data. Vite development (`cd web && npm run dev`, with `cmd/web` already on port `8080`) may use mock `initData`. The production build talks to real Telegram.
 
 On this machine, after `make up`:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
+curl -i http://127.0.0.1:8080/
 curl -i http://127.0.0.1:8080/v1/me
 ```
 
-`/health` returns `200` and body `ok`. `/v1/me` without `Authorization` returns `401`.
+`/health` returns `200` and body `ok`. `/` returns the Mini App HTML. `/v1/me` without `Authorization` returns `401`.
 
-To open the same process from Telegram or a phone, use the **staging** HTTPS URL (below) or a tunnel to port `8080`:
+Telegram Desktop and a phone need **HTTPS**. Tunnel port `8080`:
 
 ```bash
 cloudflared tunnel --url http://127.0.0.1:8080
 ```
 
-Copy the printed `https://….trycloudflare.com` origin. A phone browser can open `/health` on that origin. Do not point the production bot at a tunnel or at the staging URL.
+Copy the printed `https://….trycloudflare.com` origin into `WEB_PUBLIC_URL`. On that local bot in BotFather, set the Main Mini App and the menu button to that origin. Then open the bot in Telegram and launch the Mini App. Keep the production bot on the production web URL.
 
 ### 4. Open Telegram
 
@@ -156,13 +158,14 @@ Conversation FSM lives in Redis at `REDIS_URL` (JSON blob, sliding TTL from `BOT
 ## Tests and lint
 
 ```bash
-make test-unit          # domain, service (mocks), config, cache, clock, telegram wiring, cmd/bot
+make web                # Svelte Mini App → internal/webui/dist
+make test-unit          # frontend Vitest, then Go unit tests
 make test-integration   # Postgres + Redis adapters (needs Compose)
 make test               # both
 make lint               # golangci-lint using .golangci.yaml
 ```
 
-Postgres and Redis adapter tests are tagged `//go:build integration` so they are not part of `make test-unit`. Unit tests do not need Postgres or Redis.
+Postgres and Redis adapter tests are tagged `//go:build integration` so they are not part of `make test-unit`. Unit tests do not need Postgres or Redis. `make test-unit` needs Node 22.
 
 Local Postgres and Redis for adapter tests (bot container not required):
 
@@ -199,10 +202,10 @@ Secrets:
 | `RAILWAY_WEB_SERVICE_ID` | production | Production Mini App web service id |
 | `RAILWAY_PROJECT_ID` | if the CLI asks | Production project id |
 | `RAILWAY_ENVIRONMENT` | if the CLI asks | Production environment name or id |
-| `RAILWAY_STAGING_TOKEN` | staging | Railway **project token** created **in the staging environment** (not an account API token, not the production token) |
-| `RAILWAY_STAGING_SERVICE_ID` | staging | Staging bot worker service id |
-| `RAILWAY_STAGING_WEB_SERVICE_ID` | staging | Staging Mini App web service id |
-| `RAILWAY_STAGING_PROJECT_ID` | if the CLI asks | Staging project id. Leave unset with a project token |
+| `RAILWAY_STAGING_TOKEN` | staging | Railway **project token** created in the **`dev`** environment (not an account API token, not the production token) |
+| `RAILWAY_STAGING_SERVICE_ID` | staging | `dev` bot worker service id |
+| `RAILWAY_STAGING_WEB_SERVICE_ID` | staging | `dev` Mini App web service id |
+| `RAILWAY_STAGING_PROJECT_ID` | if the CLI asks | Project id. Leave unset with a project token |
 
 Do not put production URLs or tokens in git. Branch protection should require **`common`**, not `deploy`, so empty secrets do not block merges.
 
@@ -225,7 +228,7 @@ Optional, after the first green run (status check names only appear then):
 
 ## Production (Railway)
 
-Host is **Railway Hobby**. Each environment (**staging** and **production**) has:
+Host is **Railway Hobby**. Each environment (**`dev`** and **production**) has:
 
 | Service | Role | Public URL |
 | --- | --- | --- |
@@ -234,7 +237,7 @@ Host is **Railway Hobby**. Each environment (**staging** and **production**) has
 | Postgres | System of record | private plugin URL |
 | Redis | FSM and HTTP idempotency | private plugin URL |
 
-Staging bot + staging web URL. Production bot + production web URL. Do not point the production bot at the staging URL. Two long-poll processes on the same bot token fight each other. Deploys stop the old container then start the new one (a short gap with no Telegram consumer is expected). Config in git: [`railway.toml`](railway.toml) (bot worker), [`railway.web.toml`](railway.web.toml) (web). New Railway services may ignore Config as Code; set the same values in the dashboard.
+The `dev` bot uses the `dev` web URL. The production bot uses the production web URL. GitHub Actions still labels the non-prod deploy **staging**; that choice ships Railway environment **`dev`**. Two long-poll processes on the same bot token fight each other. Deploys stop the old container then start the new one (a short gap with no Telegram consumer is expected). Config in git: [`railway.toml`](railway.toml) (bot worker), [`railway.web.toml`](railway.web.toml) (web). New Railway services may ignore Config as Code; set the same values in the dashboard.
 
 The web service start command is `/app/web`. The image `ENTRYPOINT` stays `/app/bot`. Health check path is `/health`. Railway injects `PORT`; `cmd/web` listens on `:$PORT` when `PORT` is set.
 
@@ -244,10 +247,10 @@ Set these on the Railway **bot** and **web** services in that environment. The a
 
 | Variable | Bot | Web | Notes |
 | --- | --- | --- | --- |
-| `BOT_TOKEN` | yes | yes | Staging uses the **dev** BotFather token. Production uses the live token. |
+| `BOT_TOKEN` | yes | yes | Railway `dev` uses the **dev** BotFather token. Production uses the live token. |
 | `DATABASE_URL` | yes | yes | Private Postgres URL. Use TLS (`sslmode=require` or the vendor URL as issued) |
 | `REDIS_URL` | yes | yes | Private Redis URL (`redis://` or `rediss://`, or the vendor URL as issued) |
-| `WEB_PUBLIC_URL` | no | yes | That environment's public HTTPS origin, no path |
+| `WEB_PUBLIC_URL` | yes | yes | That environment's public HTTPS origin, no path. The bot uses it for the Open app menu button and `/start` `/help` Web App button |
 | `WEBAPP_AUTH_TTL` | no | no | Default `24h`. Omit to keep the default |
 | `WEBAPP_IDEMPOTENCY_TTL` | no | no | Default `24h`. Omit to keep the default |
 | `HTTP_ADDR` | no | no | Default `:8080`. Omit on Railway; `PORT` wins |
@@ -271,12 +274,13 @@ Push to `master`/`main` runs tests only. To deploy: **Actions → CI → Run wor
 
 ### Smoke
 
-After a staging deploy:
+After a `dev` deploy:
 
-1. Phone browser: open the staging `WEB_PUBLIC_URL`. The placeholder page loads over HTTPS.
+1. Phone browser: open the `dev` `WEB_PUBLIC_URL`. The Mini App shell loads over HTTPS and shows the sign-in error outside Telegram.
 2. `GET {WEB_PUBLIC_URL}/health` returns `200`.
 3. `GET {WEB_PUBLIC_URL}/v1/me` without auth returns `401`.
-4. Staging bot still answers `/start`.
+4. The `dev` bot still answers `/start`.
+5. After BotFather points the staging bot at that URL, Telegram opens the shell full height.
 
 ### Logs
 
