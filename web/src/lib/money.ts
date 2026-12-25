@@ -27,6 +27,14 @@ export function sortBalances<T extends { currency: string }>(balances: T[]): T[]
   return [...balances].sort((left, right) => compareCurrency(left.currency, right.currency));
 }
 
+export function formatRate(label: string): string {
+  const value = Number(label);
+  if (!Number.isFinite(value)) {
+    return label;
+  }
+  return value.toFixed(4).replace(/\.?0+$/, "") || "0";
+}
+
 export function currencyUnit(code: string): string {
   switch (code.toUpperCase()) {
     case "USD":

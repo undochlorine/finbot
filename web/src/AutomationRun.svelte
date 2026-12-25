@@ -9,7 +9,8 @@
     type PreviewLine,
     type RunResult,
   } from "./lib/api";
-  import { confirmLines, resultLines } from "./lib/automations";
+  import { automationBroken, confirmLines, resultLines } from "./lib/automations";
+  import { SubmitKey, submitFingerprint } from "./lib/idempotency";
   import { t } from "./lib/i18n";
   import type { Locale } from "./lib/locale";
   import type { Platform } from "./lib/platform";
@@ -28,7 +29,7 @@
     automation: Automation;
     banks: Bank[];
     platform: Platform;
-    onDone: () => Promise<void>;
+    onDone: (notice?: string) => Promise<void>;
     onDirty: (dirty: boolean) => void;
   } = $props();
 
@@ -37,11 +38,13 @@
   let results = $state<RunResult[]>([]);
   let error = $state("");
   let saving = $state(false);
+  const submitKey = new SubmitKey();
 
   const nativeMain = $derived(platform.nativeMainButton());
   const dirty = $derived(step === "confirm");
   const previewText = $derived(confirmLines(lines, locale));
   const outcome = $derived(resultLines(results, locale));
+  const broken = $derived(automationBroken(automation, banks) || lines.some((line) => line.missing_bank));
 
   onMount(() => {
     void loadPreview();
@@ -52,11 +55,11 @@
   });
 
   $effect(() => {
-    if (step !== "confirm" && step !== "done" && step !== "declined") {
+    if (step !== "confirm" || broken) {
       platform.hideMainButton();
       return;
     }
-    const label = step === "confirm" ? t(locale, "common.yes") : t(locale, "bank.done");
+    const label = t(locale, "common.confirm");
     platform.showMainButton(label, () => {
       void confirm();
     });
@@ -66,6 +69,7 @@
   });
 
   async function loadPreview() {
+    step = "loading";
     error = "";
     try {
       const preview = await previewAutomation(initData, automation.id);
@@ -90,19 +94,27 @@
       return;
     }
     if (step === "done" || step === "declined") {
-      await onDone();
+      await onDone(step === "done" ? t(locale, "automation.ran", { name: automation.name }) : undefined);
       return;
     }
-    if (step !== "confirm") {
+    if (step !== "confirm" || broken) {
       return;
     }
     saving = true;
     error = "";
     try {
-      const ran = await runAutomation(initData, automation.id);
+      const ran = await runAutomation(
+        initData,
+        automation.id,
+        submitKey.take(submitFingerprint({ id: automation.id })),
+      );
+      submitKey.succeed();
       results = ran.results;
-      step = "done";
       platform.haptic("medium");
+      await onDone(
+        [t(locale, "automation.ran", { name: automation.name }), ...resultLines(ran.results, locale)].join(" "),
+      );
+      return;
     } catch (err) {
       handleRunError(err);
     } finally {
@@ -114,8 +126,8 @@
     if (saving) {
       return;
     }
-    step = "declined";
     error = "";
+    void onDone(t(locale, "automation.run_cancelled"));
   }
 
   function handleRunError(err: unknown) {
@@ -144,7 +156,7 @@
         continue;
       }
       if (!bank.balances.some((row) => row.currency === step.currency)) {
-        return t(locale, "bank.currency_missing", { name: bank.name, currency: step.currency });
+        return t(locale, "currency.missing", { name: bank.name, currency: step.currency });
       }
     }
     return t(locale, "common.error");
@@ -160,35 +172,50 @@
 
 <section class="form">
   {#if step === "loading"}
-    <p></p>
-  {:else if step === "confirm"}
-    <p>{t(locale, "automation.ask_run", { name: automation.name })}</p>
-    {#each previewText as line, index (index)}
-      <p>{line}</p>
-    {/each}
-    <div class="row">
-      <button class="choice" type="button" disabled={saving} onclick={() => confirm()}>
-        {t(locale, "common.yes")}
-      </button>
-      <button class="choice ghost" type="button" disabled={saving} onclick={() => decline()}>
-        {t(locale, "common.no")}
-      </button>
+    <div class="skel" aria-hidden="true">
+      <span class="skeleton" style="height: 18px; width: 46%"></span>
+      <span class="skeleton" style="height: 52px; width: 100%"></span>
+      <span class="skeleton" style="height: 52px; width: 100%"></span>
     </div>
+  {:else if step === "confirm"}
+    <p>{t(locale, "automation.run_confirm", { name: automation.name })}</p>
+    {#each previewText as line, index (index)}
+      <p class="line money">{line}</p>
+    {/each}
+    {#if broken}
+      <p class="error">{t(locale, "automation.out_of_date")}</p>
+    {:else}
+      <div class="confirm-stack">
+        <button class="ui-primary" type="button" disabled={saving} onclick={() => confirm()}>
+          {t(locale, "common.confirm")}
+        </button>
+        <button class="ui-secondary" type="button" disabled={saving} onclick={() => decline()}>
+          {t(locale, "common.cancel")}
+        </button>
+      </div>
+    {/if}
   {:else if step === "done"}
     <p>{t(locale, "automation.ran", { name: automation.name })}</p>
     {#each outcome as line, index (index)}
-      <p>{line}</p>
+      <p class="line money">{line}</p>
     {/each}
   {:else if step === "declined"}
     <p>{t(locale, "automation.run_cancelled")}</p>
   {/if}
 
+  {#if saving}
+    <p class="hint">{t(locale, "common.saving")}</p>
+  {/if}
+
   {#if error !== ""}
     <p class="error">{error}</p>
+    {#if step === "error"}
+      <button class="ui-secondary" type="button" onclick={() => loadPreview()}>{t(locale, "common.retry")}</button>
+    {/if}
   {/if}
 
   {#if !nativeMain && (step === "done" || step === "declined")}
-    <button class="choice" type="button" onclick={() => confirm()}>{t(locale, "bank.done")}</button>
+    <button class="ui-primary" type="button" onclick={() => confirm()}>{t(locale, "bank.done")}</button>
   {/if}
 </section>
 
@@ -204,28 +231,28 @@
     line-height: 1.45;
   }
 
+  .hint {
+    color: var(--app-hint);
+  }
+
   .error {
     color: var(--app-destructive);
   }
 
-  .row {
+  .line {
+    padding: 8px 0;
+    border-top: 1px solid var(--app-line);
+  }
+
+  .confirm-stack {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 8px;
   }
 
-  .choice {
-    border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
-  }
-
-  .choice.ghost {
-    background: var(--app-section);
-    color: var(--app-text);
-    border: 1px solid var(--app-line);
+  .skel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 </style>

@@ -236,6 +236,68 @@ func (s *Service) Toggle(ctx context.Context, userID domain.UserID, bankID int64
 	return s.save(ctx, userID, bank)
 }
 
+func (s *Service) UpdateBank(
+	ctx context.Context,
+	userID domain.UserID,
+	bankID int64,
+	name *string,
+	includeInTotal *bool,
+) (domain.Bank, error) {
+	var newName string
+	if name != nil {
+		newName = strings.TrimSpace(*name)
+		if _, err := domain.NormalizeBankName(newName); err != nil {
+			return domain.Bank{}, fmt.Errorf("bank name: %w", err)
+		}
+	}
+	if err := s.requireFullAccess(ctx, userID); err != nil {
+		return domain.Bank{}, err
+	}
+
+	var updated domain.Bank
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		bank, err := s.banks.GetByID(ctx, userID, bankID)
+		if err != nil {
+			return fmt.Errorf("get bank: %w", err)
+		}
+		oldName := bank.Name
+		renamed := false
+		if name != nil {
+			existing, err := s.banks.GetByName(ctx, userID, newName)
+			if err == nil && existing.ID != bank.ID {
+				return domain.ErrBankNameTaken
+			}
+			if err != nil && !errors.Is(err, domain.ErrBankNotFound) {
+				return fmt.Errorf("check bank name: %w", err)
+			}
+			bank.Name = newName
+			renamed = oldName != newName
+		}
+		if includeInTotal != nil {
+			bank.IncludeInTotal = *includeInTotal
+		}
+		updated, err = s.save(ctx, userID, bank)
+		if err != nil {
+			return err
+		}
+		if !renamed {
+			return nil
+		}
+		return s.appendOp(ctx, domain.Operation{
+			UserID:    userID,
+			BankID:    ptr(updated.ID),
+			Type:      domain.OperationRename,
+			Amount:    0,
+			Meta:      oldName + " -> " + newName,
+			CreatedAt: updated.UpdatedAt,
+		})
+	})
+	if err != nil {
+		return domain.Bank{}, fmt.Errorf("update bank: %w", err)
+	}
+	return updated, nil
+}
+
 func (s *Service) Rename(ctx context.Context, userID domain.UserID, bankID int64, newName string) (domain.Bank, error) {
 	newName = strings.TrimSpace(newName)
 	if _, err := domain.NormalizeBankName(newName); err != nil {

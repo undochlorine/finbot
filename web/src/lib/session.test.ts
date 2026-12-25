@@ -134,7 +134,7 @@ describe("chooseLocale", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("crypto", { randomUUID: () => "idem-1" });
-    const session = await chooseLocale("signed", "ru", "");
+    const session = await chooseLocale("signed", "ru", "", "idem-1");
     expect(session.kind).toBe("ready");
     if (session.kind === "ready") {
       expect(session.locale).toBe("ru");

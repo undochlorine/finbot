@@ -31,7 +31,7 @@ describe("Settings", () => {
     expect(view.target.textContent).toContain("Українська");
     expect(view.target.textContent).toContain("Moldovenească");
     expect(view.target.textContent).toContain("What's your feedback?");
-    expect(view.target.textContent).toContain("Banks hold your money");
+    expect(view.target.textContent).toContain("Banks hold named balances");
     expect(view.target.textContent).toContain("Chat commands still work");
     expect(view.target.textContent?.toLowerCase()).not.toContain("pay");
     expect(view.target.textContent?.toLowerCase()).not.toContain("price");
@@ -168,7 +168,7 @@ describe("Settings", () => {
     await Promise.resolve();
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(view.target.textContent).toContain("What's your feedback?");
+    expect(view.target.textContent).toContain("Write a note before sending.");
     unmount(view.instance);
   });
 

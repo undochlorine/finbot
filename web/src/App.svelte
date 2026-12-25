@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Icon from "./Icon.svelte";
   import AutomationDraft from "./AutomationDraft.svelte";
   import AutomationRun from "./AutomationRun.svelte";
   import AutomationScreen from "./AutomationScreen.svelte";
@@ -18,6 +19,7 @@
   import { getAutomations, getMe, type Automation, type Bank, type Total } from "./lib/api";
   import { t } from "./lib/i18n";
   import { loadLedger } from "./lib/ledger";
+  import { SubmitKey, submitFingerprint } from "./lib/idempotency";
   import { knownLocale, locales, type Locale } from "./lib/locale";
   import { createPlatform } from "./lib/platform";
   import { boot, chooseLocale, type Session } from "./lib/session";
@@ -45,6 +47,7 @@
   let screen = $state<Screen>({ kind: "tabs" });
   let saving = $state(false);
   let gateError = $state("");
+  const localeKey = new SubmitKey();
   let banks = $state<Bank[]>([]);
   let totals = $state<Total[]>([]);
   let automations = $state<Automation[]>([]);
@@ -59,6 +62,10 @@
   let runForm = $state<AutomationRun | undefined>();
   let deleteAutomationForm = $state<DeleteAutomation | undefined>();
   let transferReturn = $state<Screen>({ kind: "tabs" });
+  let notice = $state("");
+  let askingDiscard = $state(false);
+  let pendingLeave = $state<Screen | undefined>();
+  let renameForm = $state<RenameBank | undefined>();
 
   const locale = $derived(session.kind === "ready" ? session.locale : "en");
   const nested = $derived(screen.kind !== "tabs");
@@ -155,17 +162,33 @@
   function closeScreen() {
     screen = { kind: "tabs" };
     draftDirty = false;
+    askingDiscard = false;
+    pendingLeave = undefined;
+    notice = "";
     syncChrome();
   }
 
   function goBack() {
-    if (screen.kind === "create") {
-      createForm?.back();
+    if (askingDiscard) {
+      askingDiscard = false;
+      syncChrome();
       return;
     }
-    if (screen.kind === "rename" || screen.kind === "delete") {
+    if (screen.kind === "create") {
+      if (createForm?.back()) {
+        return;
+      }
+      leaveOrAsk();
+      return;
+    }
+    if (screen.kind === "rename") {
+      leaveOrAsk({ kind: "bank", id: screen.id });
+      return;
+    }
+    if (screen.kind === "delete") {
       screen = { kind: "bank", id: screen.id };
       draftDirty = false;
+      notice = "";
       syncChrome();
       return;
     }
@@ -173,14 +196,14 @@
       if (moneyForm?.back()) {
         return;
       }
-      void afterWrite({ kind: "bank", id: screen.id });
+      leaveOrAsk({ kind: "bank", id: screen.id });
       return;
     }
     if (screen.kind === "transfer") {
       if (transferForm?.back()) {
         return;
       }
-      void afterWrite(transferReturn);
+      leaveOrAsk(transferReturn);
       return;
     }
     if (screen.kind === "automation-create" || screen.kind === "automation-reset") {
@@ -188,12 +211,10 @@
         return;
       }
       if (screen.kind === "automation-reset") {
-        screen = { kind: "automation", id: screen.id };
-        draftDirty = false;
-        syncChrome();
+        leaveOrAsk({ kind: "automation", id: screen.id });
         return;
       }
-      closeScreen();
+      leaveOrAsk();
       return;
     }
     if (screen.kind === "automation-run") {
@@ -219,25 +240,61 @@
     closeScreen();
   }
 
+  function leaveOrAsk(next?: Screen) {
+    if (draftDirty) {
+      askingDiscard = true;
+      pendingLeave = next;
+      syncChrome();
+      return;
+    }
+    finishLeave(next);
+  }
+
+  function finishLeave(next?: Screen) {
+    askingDiscard = false;
+    draftDirty = false;
+    pendingLeave = undefined;
+    if (next === undefined) {
+      closeScreen();
+      return;
+    }
+    screen = next;
+    syncChrome();
+  }
+
+  function discardDraft() {
+    finishLeave(pendingLeave);
+  }
+
+  function keepEditing() {
+    askingDiscard = false;
+    pendingLeave = undefined;
+    syncChrome();
+  }
+
   function openCreate() {
+    notice = "";
     screen = { kind: "create" };
     platform.haptic("light");
     syncChrome();
   }
 
   function openBankScreen(id: number) {
+    notice = "";
     screen = { kind: "bank", id };
     platform.haptic("light");
     syncChrome();
   }
 
   function openMoney(id: number, flow: MoneyFlow) {
+    notice = "";
     screen = { kind: "money", id, flow };
     platform.haptic("light");
     syncChrome();
   }
 
   function openTransfer(fromID?: number) {
+    notice = "";
     transferReturn = fromID === undefined ? { kind: "tabs" } : { kind: "bank", id: fromID };
     screen = { kind: "transfer", fromID };
     platform.haptic("light");
@@ -245,21 +302,25 @@
   }
 
   function openAutomationScreen(id: number) {
+    notice = "";
     screen = { kind: "automation", id };
     platform.haptic("light");
     syncChrome();
   }
 
   function openAutomationCreate() {
+    notice = "";
     screen = { kind: "automation-create" };
     platform.haptic("light");
     syncChrome();
   }
 
-  async function afterWrite(next: Screen = { kind: "tabs" }) {
+  async function afterWrite(next: Screen = { kind: "tabs" }, message = "") {
     await refreshAfterWrite();
     screen = next;
     draftDirty = false;
+    askingDiscard = false;
+    notice = message;
     syncChrome();
   }
 
@@ -302,7 +363,13 @@
     saving = true;
     gateError = "";
     try {
-      session = await chooseLocale(session.initData, next, platform.startParam());
+      session = await chooseLocale(
+        session.initData,
+        next,
+        platform.startParam(),
+        localeKey.take(submitFingerprint({ locale: next })),
+      );
+      localeKey.succeed();
       syncChrome();
       if (session.kind === "ready") {
         lastCurrency = session.me.last_currency || "USD";
@@ -333,6 +400,7 @@
       return;
     }
     tab = next;
+    notice = "";
     closeScreen();
     platform.haptic("light");
   }
@@ -383,39 +451,75 @@
 </script>
 
 {#if session.kind === "loading"}
-  <main class="screen"></main>
+  <main class="screen boot" aria-busy="true">
+    <span class="skeleton title-skel"></span>
+    <span class="skeleton hero-skel"></span>
+    <span class="skeleton card-skel"></span>
+    <span class="skeleton card-skel"></span>
+  </main>
 {:else if session.kind === "auth_error"}
   <main class="screen center">
+    <h1>{t("en", "auth.title")}</h1>
     <p class="plain">{t("en", "auth.failed")}</p>
   </main>
 {:else if session.kind === "language"}
   <main class="screen center">
     <p class="plain">
-      Choose a language.<br />
-      Выберите язык.<br />
-      Оберіть мову.<br />
-      Alegeți limba.
+      {t("en", "language.ask")}<br />
+      {t("ru", "language.ask")}<br />
+      {t("uk", "language.ask")}<br />
+      {t("md", "language.ask")}
     </p>
     <div class="langs">
       {#each locales as code (code)}
-        <button class="choice" type="button" disabled={saving} onclick={() => pickLanguage(code)}>
+        <button class="lang" type="button" disabled={saving} onclick={() => pickLanguage(code)}>
           {languageLabel(code)}
         </button>
       {/each}
     </div>
+    {#if saving}
+      <p class="plain">{t("en", "common.saving")}</p>
+    {/if}
     {#if gateError !== ""}
       <p class="plain error">{gateError}</p>
     {/if}
   </main>
 {:else}
   <div class="shell">
-    <main class="screen">
+    <main class="screen screen-enter">
       {#if nested && !platform.nativeBackButton()}
-        <button class="back" type="button" onclick={() => goBack()}>{t(locale, "common.back")}</button>
+        <button class="back" type="button" onclick={() => goBack()}>
+          <Icon name="back" size={20} />
+          {t(locale, "common.back")}
+        </button>
       {/if}
-      <h1>{title()}</h1>
+      <h1>{askingDiscard ? t(locale, "common.discard_ask") : title()}</h1>
+      {#if askingDiscard}
+        <div class="discard">
+          <button class="ui-primary" type="button" onclick={() => discardDraft()}>
+            {t(locale, "common.discard")}
+          </button>
+          <button class="ui-secondary" type="button" onclick={() => keepEditing()}>
+            {t(locale, "common.keep_editing")}
+          </button>
+        </div>
+      {/if}
+      <div hidden={askingDiscard}>
       {#if ledgerError !== "" && tab !== "settings"}
         <p class="plain error">{ledgerError}</p>
+        <button
+          class="ui-secondary retry"
+          type="button"
+          onclick={() => session.kind === "ready" && refreshLedger(session.initData)}
+        >
+          {t(locale, "common.retry")}
+        </button>
+      {:else if !ledgerReady && tab !== "settings" && !nested}
+        <div class="ledger-boot" aria-busy="true">
+          <span class="skeleton hero-skel"></span>
+          <span class="skeleton card-skel"></span>
+          <span class="skeleton card-skel"></span>
+        </div>
       {:else if screen.kind === "create"}
         <CreateBank
           bind:this={createForm}
@@ -424,8 +528,7 @@
           {banks}
           {lastCurrency}
           {platform}
-          onCreated={() => afterWrite()}
-          onCancel={closeScreen}
+          onCreated={(message) => afterWrite({ kind: "tabs" }, message)}
           onDirty={setDirty}
         />
       {:else if screen.kind === "bank" && openBank}
@@ -434,6 +537,7 @@
           initData={session.initData}
           bank={openBank}
           {platform}
+          flash={notice}
           onChanged={() => refreshAfterWrite()}
           onAdd={() => openMoney(openBank.id, "add")}
           onSpend={() => openMoney(openBank.id, "spend")}
@@ -457,7 +561,7 @@
           {lastCurrency}
           flow={screen.flow}
           {platform}
-          onDone={() => afterWrite({ kind: "bank", id: openBank.id })}
+          onDone={(message) => afterWrite({ kind: "bank", id: openBank.id }, message ?? "")}
           onDirty={setDirty}
         />
       {:else if screen.kind === "transfer"}
@@ -469,7 +573,7 @@
           {lastCurrency}
           fromID={screen.fromID}
           {platform}
-          onDone={() => afterWrite(transferReturn)}
+          onDone={(message) => afterWrite(transferReturn, message ?? "")}
           onAdd={() => {
             const id = screen.kind === "transfer" ? (screen.fromID ?? banks[0]?.id) : undefined;
             if (id !== undefined) {
@@ -481,12 +585,13 @@
         />
       {:else if screen.kind === "rename" && openBank}
         <RenameBank
+          bind:this={renameForm}
           {locale}
           initData={session.initData}
           bank={openBank}
           {banks}
           {platform}
-          onRenamed={() => afterWrite({ kind: "bank", id: openBank.id })}
+          onRenamed={(message) => afterWrite({ kind: "bank", id: openBank.id }, message)}
           onDirty={setDirty}
         />
       {:else if screen.kind === "delete" && openBank}
@@ -495,13 +600,14 @@
           initData={session.initData}
           bank={openBank}
           {platform}
-          onDeleted={() => afterWrite()}
+          onDeleted={(message) => afterWrite({ kind: "tabs" }, message)}
         />
       {:else if screen.kind === "automation" && openAutomation}
         <AutomationScreen
           {locale}
           automation={openAutomation}
           {banks}
+          flash={notice}
           onRun={() => {
             screen = { kind: "automation-run", id: openAutomation.id };
             syncChrome();
@@ -526,7 +632,7 @@
           mode={screen.kind === "automation-reset" ? "reset" : "create"}
           automation={screen.kind === "automation-reset" ? openAutomation : undefined}
           {platform}
-          onDone={() => afterWrite()}
+          onDone={(message) => afterWrite({ kind: "tabs" }, message ?? "")}
           onCreateBank={openCreate}
           onDirty={setDirty}
         />
@@ -538,7 +644,7 @@
           automation={openAutomation}
           {banks}
           {platform}
-          onDone={() => afterWrite({ kind: "automation", id: openAutomation.id })}
+          onDone={(message) => afterWrite({ kind: "automation", id: openAutomation.id }, message ?? "")}
           onDirty={setDirty}
         />
       {:else if screen.kind === "automation-delete" && openAutomation}
@@ -548,7 +654,7 @@
           initData={session.initData}
           automation={openAutomation}
           {platform}
-          onDeleted={() => afterWrite()}
+          onDeleted={(message) => afterWrite({ kind: "tabs" }, message)}
         />
       {:else if ledgerReady && tab === "home"}
         <Home
@@ -558,6 +664,7 @@
           onCreate={openCreate}
           onOpen={openBankScreen}
           onTransfer={() => openTransfer()}
+          {notice}
         />
       {:else if ledgerReady && tab === "banks"}
         <Banks
@@ -566,11 +673,14 @@
           onCreate={openCreate}
           onOpen={openBankScreen}
           onTransfer={() => openTransfer()}
+          {notice}
         />
       {:else if ledgerReady && tab === "automations"}
         <Automations
           {locale}
           {automations}
+          {banks}
+          {notice}
           onCreate={openAutomationCreate}
           onOpen={openAutomationScreen}
         />
@@ -584,6 +694,7 @@
           onDirty={setDirty}
         />
       {/if}
+      </div>
     </main>
     {#if !nested}
       <nav class="tabs" aria-label="Finbot">
@@ -593,6 +704,7 @@
             type="button"
             onclick={() => openTab(item)}
           >
+            <Icon name={item} size={22} />
             {t(locale, `tab.${item}`)}
           </button>
         {/each}
@@ -602,8 +714,18 @@
 {/if}
 
 <style>
+  .shell,
+  .boot,
+  .center {
+    width: 100%;
+    max-width: var(--app-max);
+    margin-inline: auto;
+  }
+
   .shell {
+    height: var(--app-height);
     min-height: var(--app-height);
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     background: var(--app-secondary);
@@ -625,11 +747,42 @@
     padding-bottom: 16px;
   }
 
+  .boot,
+  .ledger-boot {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .boot {
+    height: var(--app-height);
+    padding-top: calc(22px + var(--app-safe-top));
+  }
+
+  .title-skel {
+    height: 28px;
+    width: 38%;
+  }
+
+  .hero-skel {
+    height: 112px;
+    width: 100%;
+    border-radius: var(--app-radius);
+  }
+
+  .card-skel {
+    height: 76px;
+    width: 100%;
+    border-radius: var(--app-radius);
+  }
+
   .center {
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 16px;
+    height: var(--app-height);
+    overflow: auto;
     background: var(--app-secondary);
     padding-top: var(--app-safe-top);
     padding-bottom: var(--app-safe-bottom);
@@ -638,10 +791,13 @@
   }
 
   .back {
-    display: inline-block;
-    margin: 0 0 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    margin: -8px 0 6px -8px;
     border: 0;
-    padding: 0;
+    padding: 8px;
     background: transparent;
     color: var(--app-link);
     font-weight: 650;
@@ -650,7 +806,7 @@
   h1 {
     margin: 0 0 16px;
     font-size: 28px;
-    font-weight: 720;
+    font-weight: 700;
     letter-spacing: -0.03em;
   }
 
@@ -664,39 +820,65 @@
     color: var(--app-destructive);
   }
 
-  .langs {
+  .discard {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  .choice {
+  .retry {
+    margin-top: 12px;
+  }
+
+  .langs {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--app-section);
+    border: 1px solid var(--app-line);
+    border-radius: var(--app-radius);
+    box-shadow: var(--app-shadow);
+  }
+
+  .lang {
+    min-height: 48px;
     border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
+    border-bottom: 1px solid var(--app-line);
+    padding: 12px 16px;
+    background: transparent;
+    color: var(--app-text);
     text-align: left;
     font-weight: 600;
   }
 
+  .lang:last-child {
+    border-bottom: 0;
+  }
+
   .tabs {
+    flex: none;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
-    padding: 8px 10px calc(10px + var(--app-safe-bottom));
+    padding: 6px 8px calc(8px + var(--app-safe-bottom));
     background: color-mix(in srgb, var(--app-bg) 88%, transparent);
     border-top: 1px solid var(--app-line);
     backdrop-filter: blur(16px);
   }
 
   .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
     border: 0;
     background: transparent;
     color: var(--app-hint);
-    padding: 10px 4px;
-    border-radius: 12px;
-    font-size: 12px;
+    padding: 6px 4px;
+    border-radius: var(--app-radius-chip);
+    font-size: 11px;
     font-weight: 600;
   }
 

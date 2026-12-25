@@ -47,6 +47,17 @@ describe("createPlatform", () => {
     expect(createPlatform().nativeBackButton()).toBe(false);
     vi.unstubAllGlobals();
   });
+
+  it("reads start_param from signed initData", () => {
+    vi.stubGlobal("Telegram", {
+      WebApp: {
+        initData: "auth_date=1&start_param=promo&hash=abc",
+        initDataUnsafe: { start_param: "forged" },
+      },
+    });
+    expect(createPlatform().startParam()).toBe("promo");
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("resolveInitData", () => {

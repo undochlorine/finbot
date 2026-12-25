@@ -18,9 +18,8 @@ describe("sendFeedback", () => {
       return new Response(JSON.stringify({ status: "sent" }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-fb" });
 
-    await expect(sendFeedback("signed", "please add history")).resolves.toBeUndefined();
+    await expect(sendFeedback("signed", "please add history", "idem-fb")).resolves.toBeUndefined();
   });
 
   it("surfaces unavailable when the admin id is unset", async () => {
@@ -28,12 +27,10 @@ describe("sendFeedback", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ code: "feedback_unavailable" }), { status: 503 })),
     );
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-fb-off" });
-
-    await expect(sendFeedback("signed", "hello")).rejects.toMatchObject({
+    await expect(sendFeedback("signed", "hello", "idem-fb-off")).rejects.toMatchObject({
       status: 503,
       code: "feedback_unavailable",
     });
-    await expect(sendFeedback("signed", "hello")).rejects.toEqual(expect.any(ApiError));
+    await expect(sendFeedback("signed", "hello", "idem-fb-off")).rejects.toEqual(expect.any(ApiError));
   });
 });

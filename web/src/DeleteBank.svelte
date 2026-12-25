@@ -1,5 +1,6 @@
 <script lang="ts">
   import { deleteBank, type Bank } from "./lib/api";
+  import { SubmitKey, submitFingerprint } from "./lib/idempotency";
   import { t } from "./lib/i18n";
   import type { Locale } from "./lib/locale";
   import type { Platform } from "./lib/platform";
@@ -15,11 +16,12 @@
     initData: string;
     bank: Bank;
     platform: Platform;
-    onDeleted: () => Promise<void>;
+    onDeleted: (notice: string) => Promise<void>;
   } = $props();
 
   let error = $state("");
   let saving = $state(false);
+  const submitKey = new SubmitKey();
   const nativeMain = $derived(platform.nativeMainButton());
 
   $effect(() => {
@@ -38,9 +40,10 @@
     saving = true;
     error = "";
     try {
-      await deleteBank(initData, bank.id);
+      await deleteBank(initData, bank.id, submitKey.take(submitFingerprint({ id: bank.id })));
+      submitKey.succeed();
       platform.haptic("medium");
-      await onDeleted();
+      await onDeleted(t(locale, "bank.deleted", { name: bank.name }));
     } catch {
       error = t(locale, "common.error");
     } finally {
@@ -50,12 +53,12 @@
 </script>
 
 <section class="form">
-  <p>{t(locale, "bank.ask_delete", { name: bank.name })}</p>
+  <p>{t(locale, "bank.delete_confirm", { name: bank.name })}</p>
   {#if error !== ""}
     <p class="error">{error}</p>
   {/if}
   {#if !nativeMain}
-    <button class="choice danger" type="button" disabled={saving} onclick={() => confirm()}>
+    <button class="ui-danger" type="button" disabled={saving} onclick={() => confirm()}>
       {t(locale, "bank.delete")}
     </button>
   {/if}
@@ -77,17 +80,4 @@
     color: var(--app-destructive);
   }
 
-  .choice {
-    border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
-  }
-
-  .danger {
-    background: var(--app-destructive);
-    color: #fff;
-  }
 </style>

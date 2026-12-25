@@ -1,5 +1,6 @@
 <script lang="ts">
   import { deleteAutomation, type Automation } from "./lib/api";
+  import { SubmitKey, submitFingerprint } from "./lib/idempotency";
   import { t } from "./lib/i18n";
   import type { Locale } from "./lib/locale";
   import type { Platform } from "./lib/platform";
@@ -15,11 +16,12 @@
     initData: string;
     automation: Automation;
     platform: Platform;
-    onDeleted: () => Promise<void>;
+    onDeleted: (notice: string) => Promise<void>;
   } = $props();
 
   let error = $state("");
   let saving = $state(false);
+  const submitKey = new SubmitKey();
   const nativeMain = $derived(platform.nativeMainButton());
 
   $effect(() => {
@@ -38,9 +40,14 @@
     saving = true;
     error = "";
     try {
-      await deleteAutomation(initData, automation.id);
+      await deleteAutomation(
+        initData,
+        automation.id,
+        submitKey.take(submitFingerprint({ id: automation.id })),
+      );
+      submitKey.succeed();
       platform.haptic("medium");
-      await onDeleted();
+      await onDeleted(t(locale, "automation.deleted", { name: automation.name }));
     } catch {
       error = t(locale, "common.error");
     } finally {
@@ -54,12 +61,12 @@
 </script>
 
 <section class="form">
-  <p>{t(locale, "automation.ask_delete", { name: automation.name })}</p>
+  <p>{t(locale, "automation.delete_confirm", { name: automation.name })}</p>
   {#if error !== ""}
     <p class="error">{error}</p>
   {/if}
   {#if !nativeMain}
-    <button class="choice danger" type="button" disabled={saving} onclick={() => confirm()}>
+    <button class="ui-danger" type="button" disabled={saving} onclick={() => confirm()}>
       {t(locale, "automation.delete")}
     </button>
   {/if}
@@ -81,17 +88,4 @@
     color: var(--app-destructive);
   }
 
-  .choice {
-    border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
-  }
-
-  .danger {
-    background: var(--app-destructive);
-    color: #fff;
-  }
 </style>

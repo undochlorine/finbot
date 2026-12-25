@@ -50,7 +50,7 @@ describe("Automations list", () => {
     await vi.waitFor(() => {
       expect(view.target.textContent).toContain("Salary");
     });
-    clickNamed(view.target, "Salary");
+    clickNamedContains(view.target, "Salary");
     expect(onOpen).toHaveBeenCalledWith(4);
     unmount(view.instance);
   });
@@ -63,9 +63,10 @@ describe("AutomationScreen", () => {
       expect(view.target.textContent).toContain("Travelling += $250.00");
       expect(view.target.textContent).toContain("missing bank fill to $500.00");
     });
-    expect(view.target.textContent).toContain("See operations");
+    expect(view.target.textContent).not.toContain("See operations");
+    expect(view.target.textContent).toContain("This automation is out of date. Reset it or delete it.");
     expect(view.target.textContent).toContain("Run");
-    expect(view.target.textContent).toContain("Reset");
+    expect(view.target.textContent).toContain("Replace operations");
     expect(view.target.textContent).toContain("Delete");
     unmount(view.instance);
   });
@@ -80,7 +81,7 @@ function renderList(
   document.body.appendChild(target);
   const instance = mount(Automations, {
     target,
-    props: { locale: "en", automations, onCreate, onOpen },
+    props: { locale: "en", automations, banks, onCreate, onOpen },
   });
   return { target, instance };
 }
@@ -104,6 +105,14 @@ function renderScreen(automation: Automation): { target: HTMLElement; instance: 
 
 function clickNamed(target: HTMLElement, label: string) {
   const button = [...target.querySelectorAll("button")].find((item) => item.textContent === label);
+  if (button === undefined) {
+    throw new Error(`${label} button missing`);
+  }
+  button.click();
+}
+
+function clickNamedContains(target: HTMLElement, label: string) {
+  const button = [...target.querySelectorAll("button")].find((item) => item.textContent?.includes(label));
   if (button === undefined) {
     throw new Error(`${label} button missing`);
   }

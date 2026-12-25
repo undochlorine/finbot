@@ -15,6 +15,7 @@
   import { t } from "./lib/i18n";
   import type { Locale } from "./lib/locale";
   import { currencyUnit, formatMoney } from "./lib/money";
+  import { SubmitKey, submitFingerprint } from "./lib/idempotency";
   import { acceptAmount, skipSpendCurrency, successBalance, type MoneyFlow } from "./lib/ops";
   import type { Platform } from "./lib/platform";
 
@@ -34,7 +35,7 @@
     lastCurrency: string;
     flow: MoneyFlow;
     platform: Platform;
-    onDone: () => Promise<void>;
+    onDone: (notice?: string) => Promise<void>;
     onDirty: (dirty: boolean) => void;
   } = $props();
 
@@ -46,6 +47,7 @@
   let error = $state("");
   let saving = $state(false);
   let result = $state("");
+  const submitKey = new SubmitKey();
 
   const addChoices = $derived(addCurrencyButtons(bank.balances, lastCurrency));
   const spendChoices = $derived(spendCurrencyButtons(bank.balances));
@@ -98,22 +100,22 @@
   function askCurrency(): string {
     switch (flow) {
       case "add":
-        return t(locale, "bank.ask_add_currency", { name: bank.name });
+        return t(locale, "add.currency", { name: bank.name });
       case "spend":
-        return t(locale, "bank.ask_spend_currency", { name: bank.name });
+        return t(locale, "spend.currency", { name: bank.name });
       case "set":
-        return t(locale, "bank.ask_set_currency", { name: bank.name });
+        return t(locale, "set.currency", { name: bank.name });
     }
   }
 
   function askAmount(): string {
     switch (flow) {
       case "add":
-        return t(locale, "bank.ask_add_amount", { name: bank.name, unit });
+        return t(locale, "add.amount", { name: bank.name, unit });
       case "spend":
-        return t(locale, "bank.ask_spend_amount", { name: bank.name, unit });
+        return t(locale, "spend.amount", { name: bank.name, unit });
       case "set":
-        return t(locale, "bank.ask_set_amount", { name: bank.name, unit });
+        return t(locale, "set.amount", { name: bank.name, unit });
     }
   }
 
@@ -122,7 +124,7 @@
       return;
     }
     if (step === "done") {
-      await onDone();
+      await onDone(result);
       return;
     }
     if (step === "currency") {
@@ -134,11 +136,11 @@
 
   function pickCurrency(code: string) {
     if (code === "") {
-      error = t(locale, "bank.invalid_currency");
+      error = t(locale, "currency.invalid");
       return;
     }
     if (flow === "spend" && !spendChoices.includes(code)) {
-      error = t(locale, "bank.currency_missing", { name: bank.name, currency: code });
+      error = t(locale, "currency.missing", { name: bank.name, currency: code });
       return;
     }
     currency = code;
@@ -154,41 +156,43 @@
     }
     const cents = acceptAmount(flow, amount);
     if (cents === null) {
-      error = t(locale, "bank.invalid_amount");
+      error = t(locale, "amount.invalid");
       return;
     }
     saving = true;
     error = "";
     try {
-      const next = await apply(cents);
+      const next = await apply(cents, submitKey.take(submitFingerprint({ flow, currency, cents })));
+      submitKey.succeed();
       const balance = successBalance(next, currency);
       const shown = formatMoney(cents, currency);
       switch (flow) {
         case "add":
-          result = t(locale, "bank.added", { amount: shown, name: bank.name, balance });
+          result = t(locale, "add.done", { amount: shown, name: bank.name, balance });
           break;
         case "spend":
-          result = t(locale, "bank.spent", { amount: shown, name: bank.name, balance });
+          result = t(locale, "spend.done", { amount: shown, name: bank.name, balance });
           break;
         case "set":
-          result = t(locale, "bank.set_to", { name: bank.name, balance });
+          result = t(locale, "set.done", { name: bank.name, balance });
           break;
       }
-      step = "done";
       platform.haptic("medium");
+      await onDone(result);
+      return;
     } catch (err) {
       if (err instanceof ApiError && err.code === "invalid_amount") {
-        error = t(locale, "bank.invalid_amount");
+        error = t(locale, "amount.invalid");
         return;
       }
       if (err instanceof ApiError && err.code === "invalid_currency") {
         step = "currency";
-        error = t(locale, "bank.invalid_currency");
+        error = t(locale, "currency.invalid");
         return;
       }
       if (err instanceof ApiError && err.code === "currency_not_in_bank") {
         step = flow === "spend" && skipped !== null ? "amount" : "currency";
-        error = t(locale, "bank.currency_missing", { name: bank.name, currency });
+        error = t(locale, "currency.missing", { name: bank.name, currency });
         return;
       }
       error = t(locale, "common.error");
@@ -197,15 +201,15 @@
     }
   }
 
-  async function apply(cents: number): Promise<Bank> {
+  async function apply(cents: number, idempotencyKey: string): Promise<Bank> {
     const input = { currency, amount_cents: cents };
     switch (flow) {
       case "add":
-        return addMoney(initData, bank.id, input);
+        return addMoney(initData, bank.id, input, idempotencyKey);
       case "spend":
-        return spendMoney(initData, bank.id, input);
+        return spendMoney(initData, bank.id, input, idempotencyKey);
       case "set":
-        return setMoney(initData, bank.id, input);
+        return setMoney(initData, bank.id, input, idempotencyKey);
     }
   }
 
@@ -233,37 +237,41 @@
       <p class="hint">{t(locale, "bank.currency_hint")}</p>
     {/if}
     {#if flow === "spend"}
-      <div class="row">
+      <div class="chip-grid">
         {#each spendChoices as code (code)}
-          <button class="choice" type="button" disabled={saving} onclick={() => pickCurrency(code)}>
+          <button class="ui-chip" type="button" disabled={saving} onclick={() => pickCurrency(code)}>
             {currencyButtonLabel(code)}
           </button>
         {/each}
       </div>
     {:else}
       {#if addChoices.existing.length > 0}
-        <div class="row">
+        <div class="chip-grid">
           {#each addChoices.existing as code (code)}
-            <button class="choice" type="button" disabled={saving} onclick={() => pickCurrency(code)}>
+            <button class="ui-chip" type="button" disabled={saving} onclick={() => pickCurrency(code)}>
               {currencyButtonLabel(code)}
             </button>
           {/each}
         </div>
       {/if}
       {#if addChoices.picker.length > 0}
-        <div class="row">
+        <div class="chip-grid">
           {#each addChoices.picker as code (code)}
-            <button class="choice" type="button" disabled={saving} onclick={() => pickCurrency(code)}>
+            <button class="ui-chip" type="button" disabled={saving} onclick={() => pickCurrency(code)}>
               {currencyButtonLabel(code)}
             </button>
           {/each}
         </div>
       {/if}
       <input
+        class="ui-field"
         bind:value={typed}
         placeholder={t(locale, "bank.currency_placeholder")}
         autocomplete="off"
         autocapitalize="characters"
+        oninput={() => {
+          error = "";
+        }}
         onkeydown={(event) => {
           if (event.key === "Enter") {
             pickCurrency(normalizeCurrencyInput(typed));
@@ -273,19 +281,40 @@
     {/if}
   {:else if step === "amount"}
     <p>{askAmount()}</p>
-    <input
-      bind:value={amount}
-      inputmode="decimal"
-      autocomplete="off"
-      disabled={saving}
-      onkeydown={(event) => {
-        if (event.key === "Enter") {
-          void submit();
-        }
-      }}
-    />
+    <div class="amount-wrap">
+      <span class="unit">{unit}</span>
+      <input
+        class="ui-amount amount"
+        bind:value={amount}
+        inputmode="decimal"
+        autocomplete="off"
+        placeholder={t(locale, "amount.placeholder")}
+        aria-label={askAmount()}
+        disabled={saving}
+        oninput={() => {
+          error = "";
+        }}
+        onkeydown={(event) => {
+          if (event.key === "Enter") {
+            void submit();
+          }
+        }}
+      />
+    </div>
+    {#if bank.balances.find((row) => row.currency === currency)}
+      <p class="hint">
+        {formatMoney(
+          bank.balances.find((row) => row.currency === currency)?.amount_cents ?? 0,
+          currency,
+        )}
+      </p>
+    {/if}
   {:else}
     <p>{result}</p>
+  {/if}
+
+  {#if saving}
+    <p class="hint">{t(locale, "common.saving")}</p>
   {/if}
 
   {#if error !== ""}
@@ -293,7 +322,7 @@
   {/if}
 
   {#if !nativeMain && (step !== "currency" || allowTyped)}
-    <button class="choice" type="button" disabled={saving} onclick={() => confirm()}>
+    <button class="ui-primary" type="button" disabled={saving} onclick={() => confirm()}>
       {step === "currency"
         ? t(locale, "bank.continue")
         : step === "done"
@@ -323,28 +352,22 @@
     color: var(--app-destructive);
   }
 
-  input {
-    width: 100%;
-    border: 1px solid var(--app-line);
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-section);
-    color: var(--app-text);
-    font: inherit;
+  .amount-wrap {
+    position: relative;
   }
 
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .choice {
-    border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
+  .unit {
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    transform: translateY(-50%);
+    color: var(--app-hint);
+    font-size: 22px;
     font-weight: 650;
+    pointer-events: none;
+  }
+
+  .amount-wrap .ui-amount {
+    padding-left: 72px;
   }
 </style>

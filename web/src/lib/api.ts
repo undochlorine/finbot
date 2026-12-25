@@ -109,13 +109,13 @@ export async function getMe(initData: string): Promise<Me> {
   return request<Me>("GET", "/v1/me", initData);
 }
 
-export async function patchLocale(initData: string, locale: string): Promise<string> {
-  const body = await request<{ locale: string }>("PATCH", "/v1/me/locale", initData, { locale }, crypto.randomUUID());
+export async function patchLocale(initData: string, locale: string, idempotencyKey: string): Promise<string> {
+  const body = await request<{ locale: string }>("PATCH", "/v1/me/locale", initData, { locale }, idempotencyKey);
   return body.locale;
 }
 
-export async function sendFeedback(initData: string, body: string): Promise<void> {
-  await request<{ status: string }>("POST", "/v1/feedback", initData, { body }, crypto.randomUUID());
+export async function sendFeedback(initData: string, body: string, idempotencyKey: string): Promise<void> {
+  await request<{ status: string }>("POST", "/v1/feedback", initData, { body }, idempotencyKey);
 }
 
 export async function getBanks(initData: string): Promise<Bank[]> {
@@ -131,44 +131,49 @@ export async function getTotals(initData: string): Promise<Total[]> {
 export async function createBank(
   initData: string,
   input: { name: string; include_in_total: boolean; currency: string },
+  idempotencyKey: string,
 ): Promise<Bank> {
-  return request<Bank>("POST", "/v1/banks", initData, input, crypto.randomUUID());
+  return request<Bank>("POST", "/v1/banks", initData, input, idempotencyKey);
 }
 
 export async function patchBank(
   initData: string,
   id: number,
   input: { name?: string; include_in_total?: boolean },
+  idempotencyKey: string,
 ): Promise<Bank> {
-  return request<Bank>("PATCH", `/v1/banks/${id}`, initData, input, crypto.randomUUID());
+  return request<Bank>("PATCH", `/v1/banks/${id}`, initData, input, idempotencyKey);
 }
 
-export async function deleteBank(initData: string, id: number): Promise<void> {
-  await request<void>("DELETE", `/v1/banks/${id}`, initData, undefined, crypto.randomUUID());
+export async function deleteBank(initData: string, id: number, idempotencyKey: string): Promise<void> {
+  await request<void>("DELETE", `/v1/banks/${id}`, initData, undefined, idempotencyKey);
 }
 
 export async function addMoney(
   initData: string,
   id: number,
   input: { currency: string; amount_cents: number },
+  idempotencyKey: string,
 ): Promise<Bank> {
-  return request<Bank>("POST", `/v1/banks/${id}/add`, initData, input, crypto.randomUUID());
+  return request<Bank>("POST", `/v1/banks/${id}/add`, initData, input, idempotencyKey);
 }
 
 export async function spendMoney(
   initData: string,
   id: number,
   input: { currency: string; amount_cents: number },
+  idempotencyKey: string,
 ): Promise<Bank> {
-  return request<Bank>("POST", `/v1/banks/${id}/spend`, initData, input, crypto.randomUUID());
+  return request<Bank>("POST", `/v1/banks/${id}/spend`, initData, input, idempotencyKey);
 }
 
 export async function setMoney(
   initData: string,
   id: number,
   input: { currency: string; amount_cents: number },
+  idempotencyKey: string,
 ): Promise<Bank> {
-  return request<Bank>("POST", `/v1/banks/${id}/set`, initData, input, crypto.randomUUID());
+  return request<Bank>("POST", `/v1/banks/${id}/set`, initData, input, idempotencyKey);
 }
 
 export async function quoteTransfer(initData: string, input: TransferInput): Promise<Quote> {
@@ -193,6 +198,7 @@ export async function getAutomation(initData: string, id: number): Promise<Autom
 export async function createAutomation(
   initData: string,
   input: { name: string; steps: AutomationStep[] },
+  idempotencyKey: string,
 ): Promise<Automation> {
   return request<Automation>(
     "POST",
@@ -202,7 +208,7 @@ export async function createAutomation(
       name: input.name,
       steps: input.steps.map(stepPayload),
     },
-    crypto.randomUUID(),
+    idempotencyKey,
   );
 }
 
@@ -210,31 +216,32 @@ export async function resetAutomation(
   initData: string,
   id: number,
   steps: AutomationStep[],
+  idempotencyKey: string,
 ): Promise<Automation> {
   return request<Automation>(
     "POST",
     `/v1/automations/${id}/reset`,
     initData,
     { steps: steps.map(stepPayload) },
-    crypto.randomUUID(),
+    idempotencyKey,
   );
 }
 
-export async function deleteAutomation(initData: string, id: number): Promise<void> {
-  await request<void>("DELETE", `/v1/automations/${id}`, initData, undefined, crypto.randomUUID());
+export async function deleteAutomation(initData: string, id: number, idempotencyKey: string): Promise<void> {
+  await request<void>("DELETE", `/v1/automations/${id}`, initData, undefined, idempotencyKey);
 }
 
 export async function previewAutomation(initData: string, id: number): Promise<AutomationPreview> {
   return request<AutomationPreview>("POST", `/v1/automations/${id}/preview`, initData);
 }
 
-export async function runAutomation(initData: string, id: number): Promise<AutomationRun> {
+export async function runAutomation(initData: string, id: number, idempotencyKey: string): Promise<AutomationRun> {
   return request<AutomationRun>(
     "POST",
     `/v1/automations/${id}/run`,
     initData,
     undefined,
-    crypto.randomUUID(),
+    idempotencyKey,
   );
 }
 
@@ -247,7 +254,11 @@ function stepPayload(step: AutomationStep): AutomationStep {
   };
 }
 
-export async function transferMoney(initData: string, input: TransferInput): Promise<TransferResult> {
+export async function transferMoney(
+  initData: string,
+  input: TransferInput,
+  idempotencyKey: string,
+): Promise<TransferResult> {
   const body: TransferInput = {
     from_bank_id: input.from_bank_id,
     from_currency: input.from_currency,
@@ -258,7 +269,7 @@ export async function transferMoney(initData: string, input: TransferInput): Pro
   if (input.confirmed_dest_cents !== undefined) {
     body.confirmed_dest_cents = input.confirmed_dest_cents;
   }
-  return request<TransferResult>("POST", "/v1/transfers", initData, body, crypto.randomUUID());
+  return request<TransferResult>("POST", "/v1/transfers", initData, body, idempotencyKey);
 }
 
 async function request<T>(

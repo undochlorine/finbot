@@ -1,5 +1,7 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { ApiError, patchLocale, sendFeedback, type Me } from "./lib/api";
+  import { SubmitKey, submitFingerprint } from "./lib/idempotency";
   import { t } from "./lib/i18n";
   import { locales, type Locale } from "./lib/locale";
   import type { Platform } from "./lib/platform";
@@ -24,7 +26,11 @@
   let body = $state("");
   let error = $state("");
   let thanks = $state("");
+  let languageNote = $state("");
   let saving = $state(false);
+  let feedbackField = $state<HTMLTextAreaElement | undefined>();
+  const localeKey = new SubmitKey();
+  const feedbackKey = new SubmitKey();
   const nativeMain = $derived(platform.nativeMainButton());
   const dirty = $derived(body.trim() !== "");
   const plan = $derived(planLine(me, locale));
@@ -34,7 +40,7 @@
   });
 
   $effect(() => {
-    platform.showMainButton(t(locale, "settings.send"), () => {
+    platform.showMainButton(t(locale, "feedback.send"), () => {
       void submitFeedback();
     });
     return () => {
@@ -66,8 +72,10 @@
     saving = true;
     error = "";
     thanks = "";
+    languageNote = "";
     try {
-      await patchLocale(initData, next);
+      await patchLocale(initData, next, localeKey.take(submitFingerprint({ locale: next })));
+      localeKey.succeed();
     } catch {
       error = t(locale, "common.error");
       saving = false;
@@ -81,6 +89,7 @@
     } finally {
       saving = false;
     }
+    languageNote = t(next, "language.set", { language: languageLabel(next) });
   }
 
   async function submitFeedback() {
@@ -89,15 +98,17 @@
     }
     const text = body.trim();
     if (text === "") {
-      error = "";
+      error = t(locale, "feedback.empty");
       thanks = "";
+      feedbackField?.focus();
       return;
     }
     saving = true;
     error = "";
     thanks = "";
     try {
-      await sendFeedback(initData, text);
+      await sendFeedback(initData, text, feedbackKey.take(submitFingerprint({ body: text })));
+      feedbackKey.succeed();
       platform.haptic("medium");
       body = "";
       thanks = t(locale, "feedback.thanks");
@@ -114,28 +125,44 @@
 </script>
 
 <section class="settings">
-  <p class="plan">{plan}</p>
+  <h2>{t(locale, "settings.plan")}</h2>
+  <div class="card">
+    <p class="plan">{plan}</p>
+  </div>
 
   <h2>{t(locale, "settings.language")}</h2>
-  <div class="langs">
+  <div class="list">
     {#each locales as code (code)}
       <button
-        class={["choice", locale === code && "active"]}
+        class={["lang", locale === code && "active"]}
         type="button"
         disabled={saving}
         onclick={() => pickLanguage(code)}
       >
         {languageLabel(code)}
+        {#if locale === code}
+          <Icon name="check" size={18} />
+        {/if}
       </button>
     {/each}
   </div>
+  {#if saving}
+    <p class="hint">{t(locale, "common.saving")}</p>
+  {/if}
+  {#if languageNote !== ""}
+    <p class="hint">{languageNote}</p>
+  {/if}
 
   <h2>{t(locale, "settings.feedback")}</h2>
-  <p>{t(locale, "feedback.ask")}</p>
+  <p class="hint">{t(locale, "feedback.ask")}</p>
   <textarea
+    class="ui-field"
+    bind:this={feedbackField}
     bind:value={body}
+    aria-label={t(locale, "feedback.ask")}
     disabled={saving}
     rows="4"
+    placeholder={t(locale, "feedback.placeholder")}
     onkeydown={(event) => {
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         void submitFeedback();
@@ -143,32 +170,34 @@
     }}
   ></textarea>
   {#if thanks !== ""}
-    <p>{thanks}</p>
+    <p class="hint">{thanks}</p>
   {/if}
   {#if error !== ""}
     <p class="error">{error}</p>
   {/if}
   {#if !nativeMain}
-    <button class="choice" type="button" disabled={saving} onclick={() => submitFeedback()}>
-      {t(locale, "settings.send")}
+    <button class="ui-secondary" type="button" disabled={saving} onclick={() => submitFeedback()}>
+      {t(locale, "feedback.send")}
     </button>
   {/if}
 
   <h2>{t(locale, "settings.help")}</h2>
-  <p>{t(locale, "settings.help_body")}</p>
+  <p class="hint">{t(locale, "help.body")}</p>
 </section>
 
 <style>
   .settings {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
   }
 
   h2 {
-    margin: 8px 0 0;
-    font-size: 16px;
-    font-weight: 680;
+    margin: 10px 0 0;
+    color: var(--app-hint);
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
   }
 
   p {
@@ -176,42 +205,54 @@
     line-height: 1.45;
   }
 
+  .card,
+  .list {
+    background: var(--app-section);
+    border: 1px solid var(--app-line);
+    border-radius: var(--app-radius);
+    box-shadow: var(--app-shadow);
+  }
+
+  .card {
+    padding: 14px 16px;
+  }
+
   .plan {
     color: var(--app-text);
+  }
+
+  .hint {
+    color: var(--app-hint);
   }
 
   .error {
     color: var(--app-destructive);
   }
 
-  .langs {
+  .lang {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    border: 0;
+    border-bottom: 1px solid var(--app-line);
+    padding: 12px 16px;
+    background: transparent;
+    color: var(--app-text);
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .lang:last-child {
+    border-bottom: 0;
+  }
+
+  .lang.active {
+    color: var(--app-link);
   }
 
   textarea {
-    width: 100%;
-    border: 1px solid var(--app-line);
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-section);
-    color: var(--app-text);
-    font: inherit;
     resize: vertical;
-  }
-
-  .choice {
-    border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    text-align: left;
-    font-weight: 650;
-  }
-
-  .choice.active {
-    outline: 2px solid var(--app-link);
   }
 </style>

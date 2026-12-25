@@ -18,7 +18,35 @@ describe("theme", () => {
       WebApp: { initData: "signed", colorScheme: "light", themeParams: { bg_color: "#ffffff" } },
     });
     expect(createPlatform().theme().colorScheme).toBe("dark");
-    expect(createPlatform().theme().bg).toBe("");
+    expect(createPlatform().theme().bg).toBe("#ffffff");
+  });
+
+  it("copies Telegram themeParams into the dark theme", () => {
+    vi.stubGlobal("Telegram", {
+      WebApp: {
+        initData: "signed",
+        colorScheme: "dark",
+        themeParams: {
+          bg_color: "#18222d",
+          text_color: "#ffffff",
+          hint_color: "#7d8b99",
+          link_color: "#6ab3f3",
+          button_color: "#2ea6ff",
+          button_text_color: "#ffffff",
+          secondary_bg_color: "#0f1720",
+          header_bg_color: "#18222d",
+          section_bg_color: "#1e2c3a",
+          subtitle_text_color: "#7d8b99",
+          destructive_text_color: "#ef5b5b",
+        },
+      },
+    });
+    const theme = createPlatform().theme();
+    expect(theme.colorScheme).toBe("dark");
+    expect(theme.bg).toBe("#18222d");
+    expect(theme.text).toBe("#ffffff");
+    expect(theme.button).toBe("#2ea6ff");
+    expect(theme.destructive).toBe("#ef5b5b");
   });
 
   it("defaults the browser preview to dark", () => {

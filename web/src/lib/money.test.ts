@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currencyUnit, formatMoney, parseMoney } from "./money";
+import { currencyUnit, formatMoney, formatRate, parseMoney } from "./money";
 
 describe("formatMoney", () => {
   it.each([
@@ -54,6 +54,17 @@ describe("parseMoney", () => {
     expect(parseMoney("90071992547409.92")).toBeNull();
     expect(parseMoney("92233720368547758.07")).toBeNull();
     expect(parseMoney("-92233720368547758.08")).toBeNull();
+  });
+});
+
+describe("formatRate", () => {
+  it.each([
+    { in: "30", want: "30" },
+    { in: "0.9343218", want: "0.9343" },
+    { in: "1.2", want: "1.2" },
+    { in: "n/a", want: "n/a" },
+  ])("shows $in as $want", ({ in: label, want }) => {
+    expect(formatRate(label)).toBe(want);
   });
 });
 

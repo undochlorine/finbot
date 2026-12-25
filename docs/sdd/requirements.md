@@ -10,7 +10,7 @@ Telegram bot that lets a user split money into named **banks** (Travelling, Gift
 
 **Stages 0–3 (done):** clean Go, per-user SQLite, full bank CRUD/ops via Telegram, then a hardened private MVP (lint, persistence, docs, feedback, chat hygiene, write-path foundations, per-user command queue, sparse emojis, `/rename`, same-currency `/transfer`). Everyone still has **full banks**. No paywall.
 
-**Stage 4 (public product):** Postgres, Redis, hosting, Telegram Mini App (`4.23`, next), trial → limited free tier, payments, Telegram admin, history/tips, i18n, multi-currency, growth programs, automations, dashboards, landing + web admin + channel, then a modular monolith (`cmd/bot`, `cmd/worker`, `cmd/web`). `4.23` already introduces `cmd/web` for the Mini App; `4.21` later extracts `cmd/worker`. Extract network microservices only if load or team size requires it.
+**Stage 4 (public product):** Postgres, Redis, hosting, Telegram Mini App (`4.23`, done), trial → limited free tier (`4.5`, next), payments, Telegram admin, history/tips, i18n, multi-currency, growth programs, automations, dashboards, landing + web admin + channel, then a modular monolith (`cmd/bot`, `cmd/worker`, `cmd/web`). `4.23` already introduces `cmd/web` for the Mini App; `4.21` later extracts `cmd/worker`. Extract network microservices only if load or team size requires it.
 
 Step numbering: `2.x` is the Telegram MVP stage. Product “stage 2” is `4.x`.
 
@@ -137,7 +137,7 @@ Specified 2026-12-23. Work is split: `4.22.1` model → `4.22.2` manage → `4.2
 
 ### Telegram Mini App
 
-Specified 2026-12-24. Work is split: `4.23.1` product lock → `4.23.2` service boundary → `4.23.3` HTTP API → `4.23.4` HTTPS hosting → `4.23.5` shell → `4.23.6`–`4.23.11` ledger screens → `4.23.12` chat coexistence. `4.23` is the next Stage 4 pickup, ahead of `4.5`.
+Specified 2026-12-24. Work is split: `4.23.1` product lock → `4.23.2` service boundary → `4.23.3` HTTP API → `4.23.4` HTTPS hosting → `4.23.5` shell → `4.23.6`–`4.23.11` ledger screens → `4.23.12` chat coexistence. `4.23` is done. Next Stage 4 pickup is `4.5`.
 
 - **Surfaces.** Mini App is the daily ledger UI. Chat keeps every slash command, shortcut, wizard, and notification. A Mini App write does not post an outcome to the chat.
 - **Architecture.** Service use cases stay the product API. Chat remains a Telegram adapter. Mini App is Svelte + Vite static files plus a JSON HTTP adapter in `cmd/web`. Telegram SDK calls sit behind a frontend `platform` module so a later website can replace chrome. Identity stays Telegram user id. A non-Telegram login is decided at the website/mobile step, not in `4.23`.

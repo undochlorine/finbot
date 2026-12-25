@@ -25,6 +25,9 @@ const (
 	shutdownTimeout   = 10 * time.Second
 	notifyHTTPTimeout = 15 * time.Second
 	readHeaderTimeout = 5 * time.Second
+	readTimeout       = 15 * time.Second
+	writeTimeout      = 60 * time.Second
+	idleTimeout       = 90 * time.Second
 )
 
 func main() {
@@ -119,6 +122,9 @@ func run(ctx context.Context) error {
 		Addr:              addr,
 		Handler:           api.Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
 	}
 	errCh := make(chan error, 1)
 	go func() {

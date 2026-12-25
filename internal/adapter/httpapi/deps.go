@@ -33,6 +33,13 @@ type Service interface {
 	Total(ctx context.Context, userID domain.UserID) ([]domain.CurrencyTotal, error)
 	Toggle(ctx context.Context, userID domain.UserID, bankID int64) (domain.Bank, error)
 	Rename(ctx context.Context, userID domain.UserID, bankID int64, newName string) (domain.Bank, error)
+	UpdateBank(
+		ctx context.Context,
+		userID domain.UserID,
+		bankID int64,
+		name *string,
+		includeInTotal *bool,
+	) (domain.Bank, error)
 	Convert(
 		ctx context.Context, sourceCurrency, destCurrency string, amount domain.Money,
 	) (domain.Money, string, error)

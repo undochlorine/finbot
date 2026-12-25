@@ -28,10 +28,9 @@ describe("createBank", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-1" });
 
     await expect(
-      createBank("signed", { name: "Holiday", include_in_total: true, currency: "UAH" }),
+      createBank("signed", { name: "Holiday", include_in_total: true, currency: "UAH" }, "idem-1"),
     ).resolves.toEqual({
       id: 3,
       name: "Holiday",
@@ -45,13 +44,11 @@ describe("createBank", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ code: "bank_name_taken" }), { status: 409 })),
     );
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-2" });
-
     await expect(
-      createBank("signed", { name: "Holiday", include_in_total: false, currency: "USD" }),
+      createBank("signed", { name: "Holiday", include_in_total: false, currency: "USD" }, "idem-2"),
     ).rejects.toEqual(expect.any(ApiError));
     await expect(
-      createBank("signed", { name: "Holiday", include_in_total: false, currency: "USD" }),
+      createBank("signed", { name: "Holiday", include_in_total: false, currency: "USD" }, "idem-2"),
     ).rejects.toMatchObject({ status: 409, code: "bank_name_taken" });
   });
 });
@@ -73,9 +70,8 @@ describe("patchBank", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-3" });
 
-    await expect(patchBank("signed", 3, { name: "Trips" })).resolves.toMatchObject({ name: "Trips" });
+    await expect(patchBank("signed", 3, { name: "Trips" }, "idem-3")).resolves.toMatchObject({ name: "Trips" });
   });
 
   it("toggles include_in_total", async () => {
@@ -92,9 +88,8 @@ describe("patchBank", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-4" });
 
-    await expect(patchBank("signed", 3, { include_in_total: false })).resolves.toMatchObject({
+    await expect(patchBank("signed", 3, { include_in_total: false }, "idem-4")).resolves.toMatchObject({
       include_in_total: false,
     });
   });
@@ -109,8 +104,7 @@ describe("deleteBank", () => {
       return new Response(null, { status: 204 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-5" });
 
-    await expect(deleteBank("signed", 3)).resolves.toBeUndefined();
+    await expect(deleteBank("signed", 3, "idem-5")).resolves.toBeUndefined();
   });
 });

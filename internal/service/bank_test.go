@@ -757,6 +757,92 @@ func TestTransferLocksBanksByAscendingID(t *testing.T) {
 	require.Equal(t, domain.Money(12500), usdAmount(gotTo))
 }
 
+func TestUpdateBank(t *testing.T) {
+	ctx := context.Background()
+	now := fixedNow()
+	holiday := sampleBank(userA, 1, "Holiday", 10000, true)
+	gifts := sampleBank(userA, 2, "Gifts", 2500, false)
+	name := "Trips"
+	include := false
+
+	tests := []struct {
+		name    string
+		bankID  int64
+		newName *string
+		include *bool
+		setup   func(*mocks.MockBankRepository, *mocks.MockOperationRepository, *mocks.MockClock)
+		want    domain.Bank
+		wantErr error
+	}{
+		{
+			name:    "renames and toggles in one write",
+			bankID:  holiday.ID,
+			newName: &name,
+			include: &include,
+			setup: func(banks *mocks.MockBankRepository, ops *mocks.MockOperationRepository, clock *mocks.MockClock) {
+				banks.EXPECT().GetByID(ctx, userA, holiday.ID).Return(holiday, nil)
+				banks.EXPECT().GetByName(ctx, userA, "Trips").Return(domain.Bank{}, domain.ErrBankNotFound)
+				clock.EXPECT().Now().Return(now)
+				updated := holiday
+				updated.Name = "Trips"
+				updated.IncludeInTotal = false
+				updated.UpdatedAt = now
+				banks.EXPECT().Update(ctx, userA, updated).Return(updated, nil)
+				ops.EXPECT().Append(ctx, matchOp(userA, domain.OperationRename, 0, holiday.ID, nil, "", "Holiday -> Trips", now)).Return(nil)
+			},
+			want: func() domain.Bank {
+				updated := holiday
+				updated.Name = "Trips"
+				updated.IncludeInTotal = false
+				updated.UpdatedAt = now
+				return updated
+			}(),
+		},
+		{
+			name:    "name taken by another bank",
+			bankID:  holiday.ID,
+			newName: ptrName("gifts"),
+			include: &include,
+			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock) {
+				banks.EXPECT().GetByID(ctx, userA, holiday.ID).Return(holiday, nil)
+				banks.EXPECT().GetByName(ctx, userA, "gifts").Return(gifts, nil)
+			},
+			wantErr: domain.ErrBankNameTaken,
+		},
+		{
+			name:    "unknown bank",
+			bankID:  99,
+			include: &include,
+			setup: func(banks *mocks.MockBankRepository, _ *mocks.MockOperationRepository, _ *mocks.MockClock) {
+				banks.EXPECT().GetByID(ctx, userA, int64(99)).Return(domain.Bank{}, domain.ErrBankNotFound)
+			},
+			wantErr: domain.ErrBankNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, banks, ops, clock, users := newBankSvc(t)
+			allowAccess(users, clock, userA)
+			tt.setup(banks, ops, clock)
+
+			got, err := svc.UpdateBank(ctx, userA, tt.bankID, tt.newName, tt.include)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				require.True(t, banks.AssertNotCalled(t, "Update"))
+				require.True(t, ops.AssertNotCalled(t, "Append"))
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func ptrName(name string) *string {
+	return &name
+}
+
 func TestToggleUnknownBank(t *testing.T) {
 	svc, banks, _, clock, users := newBankSvc(t)
 	ctx := context.Background()

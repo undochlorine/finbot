@@ -119,9 +119,35 @@ describe("AutomationDraft create", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     clickNamed(view.target, "Finish");
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain('Saved automation "Salary". Banks were not changed.');
+      expect(onDone).toHaveBeenCalled();
     });
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/v1/automations"]);
+    unmount(view.instance);
+  });
+
+  it("shows the currency error when Finish gets invalid_currency", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ code: "invalid_currency" }), { status: 400 })),
+    );
+    vi.stubGlobal("crypto", { randomUUID: () => "idem-bad-ccy" });
+    const view = renderDraft({});
+
+    await fillName(view.target, "Salary");
+    clickNamed(view.target, "Continue");
+    await clickNamedWait(view.target, "Add");
+    await clickNamedWait(view.target, "Travelling");
+    await clickNamedWait(view.target, "$");
+    await fillAmount(view.target, "250");
+    clickNamed(view.target, "Add");
+    await vi.waitFor(() => {
+      expect(view.target.textContent).toContain("Travelling += $250.00");
+    });
+    clickNamed(view.target, "Finish");
+    await vi.waitFor(() => {
+      expect(view.target.textContent).toContain("That is not a currency I can use.");
+    });
+    expect(view.target.textContent).not.toContain("Something went wrong. Try again.");
     unmount(view.instance);
   });
 
@@ -135,7 +161,8 @@ describe("AutomationDraft create", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("crypto", { randomUUID: () => "idem-flight" });
-    const view = renderDraft({});
+    const onDone = vi.fn(async () => undefined);
+    const view = renderDraft({ onDone });
 
     await fillName(view.target, "Salary");
     clickNamed(view.target, "Continue");
@@ -155,7 +182,7 @@ describe("AutomationDraft create", () => {
       new Response(JSON.stringify({ id: 4, name: "Salary", steps: [] }), { status: 201 }),
     );
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Saved automation");
+      expect(onDone).toHaveBeenCalled();
     });
     unmount(view.instance);
   });
@@ -182,10 +209,12 @@ describe("AutomationDraft reset", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("crypto", { randomUUID: () => "idem-reset" });
+    const onDone = vi.fn(async () => undefined);
     const view = renderDraft({
       mode: "reset",
       automation: { id: 4, name: "Salary", steps: [] },
       banks: [travelling, gifts],
+      onDone,
     });
 
     await vi.waitFor(() => {
@@ -198,7 +227,7 @@ describe("AutomationDraft reset", () => {
     clickNamed(view.target, "Spend");
     await clickNamedWait(view.target, "Finish");
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain('Replaced the operations for "Salary". Banks were not changed.');
+      expect(onDone).toHaveBeenCalled();
     });
     unmount(view.instance);
   });

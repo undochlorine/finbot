@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Automation, Bank, PreviewLine } from "./api";
 import {
   acceptAutomationAmount,
+  automationBroken,
   automationNameTaken,
   confirmLines,
   recipeLines,
@@ -32,6 +33,16 @@ const salary: Automation = {
     { position: 3, kind: "fill", bank_id: 2, currency: "USD", amount_cents: 50000 },
   ],
 };
+
+describe("automationBroken", () => {
+  it("is true when a step bank is gone", () => {
+    expect(automationBroken(salary, [banks[1]])).toBe(true);
+  });
+
+  it("is false when every step bank is still present", () => {
+    expect(automationBroken(salary, banks)).toBe(false);
+  });
+});
 
 describe("recipeLines", () => {
   it("prints current bank names in definition order", () => {

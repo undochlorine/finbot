@@ -35,10 +35,7 @@ export function normalizeCurrencyInput(raw: string): string {
   if (!/^[A-Z]{3}$/.test(code)) {
     return "";
   }
-  if (isoCurrencies().has(code)) {
-    return code;
-  }
-  return "";
+  return code;
 }
 
 export function addCurrencyButtons(
@@ -63,13 +60,5 @@ export function currencyButtonLabel(code: string): string {
       return "$";
     default:
       return code;
-  }
-}
-
-function isoCurrencies(): Set<string> {
-  try {
-    return new Set(Intl.supportedValuesOf("currency"));
-  } catch {
-    return new Set();
   }
 }

@@ -25,9 +25,8 @@ describe("addMoney", () => {
       return new Response(JSON.stringify(bank), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-add" });
 
-    await expect(addMoney("signed", 7, { currency: "USD", amount_cents: 100 })).resolves.toEqual(bank);
+    await expect(addMoney("signed", 7, { currency: "USD", amount_cents: 100 }, "idem-add")).resolves.toEqual(bank);
   });
 });
 
@@ -43,9 +42,8 @@ describe("spendMoney", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-spend" });
 
-    await expect(spendMoney("signed", 7, { currency: "USD", amount_cents: 50 })).resolves.toMatchObject({
+    await expect(spendMoney("signed", 7, { currency: "USD", amount_cents: 50 }, "idem-spend")).resolves.toMatchObject({
       balances: [{ currency: "USD", amount_cents: 1050 }],
     });
   });
@@ -69,9 +67,8 @@ describe("setMoney", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-set" });
 
-    await expect(setMoney("signed", 7, { currency: "PLN", amount_cents: -250 })).resolves.toMatchObject({
+    await expect(setMoney("signed", 7, { currency: "PLN", amount_cents: -250 }, "idem-set")).resolves.toMatchObject({
       balances: [
         { currency: "USD", amount_cents: 1100 },
         { currency: "PLN", amount_cents: -250 },

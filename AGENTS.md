@@ -9,7 +9,7 @@ Do not read `docs/sdd/legacy/` unless the user asks, a live doc points at a supe
 | Field | Value |
 | --- | --- |
 | **Current step** | `4.5` (`todo`) |
-| **Last done** | `4.23.12` Chat coexistence |
+| **Last done** | `4.23` Telegram Mini App |
 | **MVP target** | private-use Telegram finance bot in Go + Postgres |
 | **GitHub** | `undochlorine/finbot` exists; do not push unless asked |
 | **Go module** | `finbot` until a remote exists |

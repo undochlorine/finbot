@@ -59,16 +59,19 @@ describe("transferMoney", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-xfer" });
 
     await expect(
-      transferMoney("signed", {
-        from_bank_id: 1,
-        from_currency: "USD",
-        to_bank_id: 2,
-        to_currency: "USD",
-        amount_cents: 300,
-      }),
+      transferMoney(
+        "signed",
+        {
+          from_bank_id: 1,
+          from_currency: "USD",
+          to_bank_id: 2,
+          to_currency: "USD",
+          amount_cents: 300,
+        },
+        "idem-xfer",
+      ),
     ).resolves.toMatchObject({
       from: { balances: [{ currency: "USD", amount_cents: 500 }] },
       to: { balances: [{ currency: "USD", amount_cents: 300 }] },
@@ -96,17 +99,20 @@ describe("transferMoney", () => {
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-fx" });
 
     await expect(
-      transferMoney("signed", {
-        from_bank_id: 1,
-        from_currency: "USD",
-        to_bank_id: 2,
-        to_currency: "UAH",
-        amount_cents: 1000,
-        confirmed_dest_cents: 30000,
-      }),
+      transferMoney(
+        "signed",
+        {
+          from_bank_id: 1,
+          from_currency: "USD",
+          to_bank_id: 2,
+          to_currency: "UAH",
+          amount_cents: 1000,
+          confirmed_dest_cents: 30000,
+        },
+        "idem-fx",
+      ),
     ).resolves.toMatchObject({ to: { balances: [{ amount_cents: 30000 }] } });
   });
 
@@ -120,32 +126,20 @@ describe("transferMoney", () => {
           }),
       ),
     );
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-moved" });
-
-    await expect(
-      transferMoney("signed", {
-        from_bank_id: 1,
-        from_currency: "USD",
-        to_bank_id: 2,
-        to_currency: "UAH",
-        amount_cents: 1000,
-        confirmed_dest_cents: 30000,
-      }),
-    ).rejects.toMatchObject({
+    const moved = {
+      from_bank_id: 1,
+      from_currency: "USD",
+      to_bank_id: 2,
+      to_currency: "UAH",
+      amount_cents: 1000,
+      confirmed_dest_cents: 30000,
+    };
+    await expect(transferMoney("signed", moved, "idem-moved")).rejects.toMatchObject({
       status: 409,
       code: "quote_moved",
       destCents: 31000,
       rateLabel: "31",
     });
-    await expect(
-      transferMoney("signed", {
-        from_bank_id: 1,
-        from_currency: "USD",
-        to_bank_id: 2,
-        to_currency: "UAH",
-        amount_cents: 1000,
-        confirmed_dest_cents: 30000,
-      }),
-    ).rejects.toBeInstanceOf(ApiError);
+    await expect(transferMoney("signed", moved, "idem-moved")).rejects.toBeInstanceOf(ApiError);
   });
 });

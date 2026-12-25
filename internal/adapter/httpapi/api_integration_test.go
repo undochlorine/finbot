@@ -397,6 +397,122 @@ func TestHTTPTransferQuoteMovedWritesNothing(t *testing.T) {
 	require.Equal(t, domain.Money(10000), bank.Balances[0].AmountCents)
 }
 
+func TestHTTPMutatingBodyOverMaxBytesIsInvalidRequest(t *testing.T) {
+	api := startAPI(t)
+	bank := createBankHTTP(t, api, "big-bank", "Holiday")
+	reqBody := bytes.Repeat([]byte("a"), maxBodyBytes+1)
+	req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), bytes.NewReader(reqBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "tma "+signInitData(t, testBotToken, time.Now().UTC(), `{"id":42,"username":"u42"}`))
+	req.Header.Set("Idempotency-Key", "big-add")
+	rec := httptest.NewRecorder()
+	api.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Equal(t, "invalid_request", decodeCodeBytes(t, rec.Body.Bytes()))
+}
+
+func TestHTTPAutomationIsolation(t *testing.T) {
+	api := startAPI(t)
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, "iso-bank", map[string]any{
+		"name":             "Live",
+		"include_in_total": true,
+		"currency":         "USD",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+
+	auto := api.do(t, http.MethodPost, "/v1/automations", userA, "iso-auto", map[string]any{
+		"name": "Salary",
+		"steps": []map[string]any{{
+			"kind":         "add",
+			"bank_id":      bank.ID,
+			"currency":     "USD",
+			"amount_cents": 2500,
+		}},
+	})
+	require.Equal(t, http.StatusCreated, auto.Status)
+	var automation automationBody
+	require.NoError(t, json.Unmarshal(auto.Body, &automation))
+
+	got := api.do(t, http.MethodGet, fmt.Sprintf("/v1/automations/%d", automation.ID), userB, "", nil)
+	require.Equal(t, http.StatusNotFound, got.Status)
+	require.Equal(t, "automation_not_found", decodeCodeBytes(t, got.Body))
+
+	ran := api.do(t, http.MethodPost, fmt.Sprintf("/v1/automations/%d/run", automation.ID), userB, "iso-run", nil)
+	require.Equal(t, http.StatusNotFound, ran.Status)
+	require.Equal(t, "automation_not_found", decodeCodeBytes(t, ran.Body))
+
+	deleted := api.do(t, http.MethodDelete, fmt.Sprintf("/v1/automations/%d", automation.ID), userB, "iso-del", nil)
+	require.Equal(t, http.StatusNotFound, deleted.Status)
+	require.Equal(t, "automation_not_found", decodeCodeBytes(t, deleted.Body))
+
+	still := api.do(t, http.MethodGet, fmt.Sprintf("/v1/automations/%d", automation.ID), userA, "", nil)
+	require.Equal(t, http.StatusOK, still.Status)
+}
+
+func TestHTTPQuoteMissingSourceCurrency(t *testing.T) {
+	api := startAPI(t)
+	from := createBankHTTP(t, api, "quote-from", "From")
+	to := createBankHTTP(t, api, "quote-to", "To")
+	quote := api.do(t, http.MethodPost, "/v1/transfers/quote", userA, "", map[string]any{
+		"from_bank_id":  from.ID,
+		"from_currency": "EUR",
+		"to_bank_id":    to.ID,
+		"to_currency":   "EUR",
+		"amount_cents":  100,
+	})
+	require.Equal(t, http.StatusConflict, quote.Status)
+	require.Equal(t, "currency_not_in_bank", decodeCodeBytes(t, quote.Body))
+}
+
+func TestHTTPPatchBankNameAndIncludeTogether(t *testing.T) {
+	api := startAPI(t)
+	bank := createBankHTTP(t, api, "patch-both", "Holiday")
+	patched := api.do(t, http.MethodPatch, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "patch-both-1", map[string]any{
+		"name":             "Trips",
+		"include_in_total": false,
+	})
+	require.Equal(t, http.StatusOK, patched.Status)
+	require.NoError(t, json.Unmarshal(patched.Body, &bank))
+	require.Equal(t, "Trips", bank.Name)
+	require.False(t, bank.IncludeInTotal)
+}
+
+func TestHTTPIdempotencyKeyConflictOnDifferentBody(t *testing.T) {
+	api := startAPI(t)
+	bank := createBankHTTP(t, api, "idem-bank", "Holiday")
+	added := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "idem-same", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 100,
+	})
+	require.Equal(t, http.StatusOK, added.Status)
+
+	conflict := api.do(t, http.MethodPost, fmt.Sprintf("/v1/banks/%d/add", bank.ID), userA, "idem-same", map[string]any{
+		"currency":     "USD",
+		"amount_cents": 200,
+	})
+	require.Equal(t, http.StatusConflict, conflict.Status)
+	require.Equal(t, "idempotency_key_conflict", decodeCodeBytes(t, conflict.Body))
+
+	got := api.do(t, http.MethodGet, fmt.Sprintf("/v1/banks/%d", bank.ID), userA, "", nil)
+	require.NoError(t, json.Unmarshal(got.Body, &bank))
+	require.Equal(t, domain.Money(100), bank.Balances[0].AmountCents)
+}
+
+func TestHTTPCreateBankAcceptsParseISOCurrency(t *testing.T) {
+	api := startAPI(t)
+	created := api.do(t, http.MethodPost, "/v1/banks", userA, "iso-xxx", map[string]any{
+		"name":             "ISO",
+		"include_in_total": true,
+		"currency":         "XXX",
+	})
+	require.Equal(t, http.StatusCreated, created.Status)
+	var bank bankBody
+	require.NoError(t, json.Unmarshal(created.Body, &bank))
+	require.Equal(t, "XXX", bank.Balances[0].Currency)
+}
+
 func TestHTTPAutomationRun(t *testing.T) {
 	api := startAPI(t)
 	created := api.do(t, http.MethodPost, "/v1/banks", userA, "auto-bank", map[string]any{

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Automation, Bank } from "./lib/api";
-  import { recipeLines } from "./lib/automations";
+  import { automationBroken, recipeLines } from "./lib/automations";
   import { t } from "./lib/i18n";
   import type { Locale } from "./lib/locale";
 
@@ -11,6 +11,7 @@
     onRun,
     onReset,
     onDelete,
+    flash = "",
   }: {
     locale: Locale;
     automation: Automation;
@@ -18,22 +19,28 @@
     onRun: () => void;
     onReset: () => void;
     onDelete: () => void;
+    flash?: string;
   } = $props();
 
   const lines = $derived(recipeLines(automation, banks, locale));
+  const broken = $derived(automationBroken(automation, banks));
 </script>
 
+{#if flash !== ""}
+  <p class="flash">{flash}</p>
+{/if}
 <section class="card">
-  <p class="label">{t(locale, "automation.see")}</p>
-  <p class="name">{automation.name}</p>
   {#each lines as line, index (index)}
-    <p class="line">{line}</p>
+    <p class="line money">{line}</p>
   {/each}
 </section>
+{#if broken}
+  <p class="warn">{t(locale, "automation.out_of_date")}</p>
+{/if}
 <div class="actions">
-  <button class="choice" type="button" onclick={onRun}>{t(locale, "automation.run")}</button>
-  <button class="choice" type="button" onclick={onReset}>{t(locale, "automation.reset")}</button>
-  <button class="choice danger" type="button" onclick={onDelete}>{t(locale, "automation.delete")}</button>
+  <button class="ui-primary" type="button" disabled={broken} onclick={onRun}>{t(locale, "automation.run")}</button>
+  <button class="ui-secondary" type="button" onclick={onReset}>{t(locale, "automation.reset")}</button>
+  <button class="ui-danger" type="button" onclick={onDelete}>{t(locale, "automation.delete")}</button>
 </div>
 
 <style>
@@ -45,22 +52,28 @@
     box-shadow: var(--app-shadow);
   }
 
-  .label {
-    margin: 0 0 8px;
-    color: var(--app-hint);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  .name,
   .line {
     margin: 0;
+    padding: 8px 0;
+    border-top: 1px solid var(--app-line);
     line-height: 1.45;
   }
 
-  .name {
-    font-weight: 700;
-    margin-bottom: 6px;
+  .line:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .warn {
+    margin: 12px 0 0;
+    color: var(--app-destructive);
+    line-height: 1.45;
+  }
+
+  .flash {
+    margin: 0 0 12px;
+    color: var(--app-hint);
+    line-height: 1.45;
   }
 
   .actions {
@@ -68,20 +81,5 @@
     flex-direction: column;
     gap: 8px;
     margin-top: 12px;
-  }
-
-  .choice {
-    border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
-    text-align: left;
-  }
-
-  .danger {
-    background: var(--app-destructive);
-    color: #fff;
   }
 </style>

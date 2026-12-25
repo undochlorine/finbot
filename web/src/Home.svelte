@@ -14,6 +14,7 @@
     onCreate,
     onOpen,
     onTransfer,
+    notice = "",
   }: {
     locale: Locale;
     banks: Bank[];
@@ -21,24 +22,38 @@
     onCreate: () => void;
     onOpen: (id: number) => void;
     onTransfer: () => void;
+    notice?: string;
   } = $props();
 
   const grouped = $derived(displayTotals(totals));
+  const hero = $derived(grouped[0]);
+  const rest = $derived(grouped.slice(1));
 </script>
 
+{#if notice !== ""}
+  <p class="notice">{notice}</p>
+{/if}
 {#if banks.length === 0}
   <EmptyBanks {locale} {onCreate} />
 {:else}
   <section class="totals">
     <h2>{t(locale, "home.total")}</h2>
-    <ul>
-      {#each grouped as row (row.currency)}
-        <li class="money">{formatMoney(row.amount_cents, row.currency)}</li>
-      {/each}
-    </ul>
+    {#if hero}
+      <p class="hero money">{formatMoney(hero.amount_cents, hero.currency)}</p>
+    {/if}
+    {#if rest.length > 0}
+      <ul>
+        {#each rest as row (row.currency)}
+          <li class="money">{formatMoney(row.amount_cents, row.currency)}</li>
+        {/each}
+      </ul>
+    {/if}
   </section>
-  <button class="create" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
-  <button class="create" type="button" onclick={onTransfer}>{t(locale, "bank.transfer")}</button>
+  <div class="toolbar">
+    <button class="ui-primary" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
+    <button class="ui-secondary" type="button" onclick={onTransfer}>{t(locale, "bank.transfer")}</button>
+  </div>
+  <h2 class="section">{t(locale, "home.banks")}</h2>
   <div class="cards">
     {#each banks as bank (bank.id)}
       <BankCard {bank} {locale} onOpen={() => onOpen(bank.id)} />
@@ -48,15 +63,16 @@
 
 <style>
   .totals {
-    margin: 0 0 14px;
-    padding: 16px 16px 14px;
+    margin: 0 0 16px;
+    padding: 18px 16px 16px;
     background: var(--app-section);
     border: 1px solid var(--app-line);
     border-radius: var(--app-radius);
     box-shadow: var(--app-shadow);
   }
 
-  .totals h2 {
+  .totals h2,
+  .section {
     margin: 0 0 8px;
     color: var(--app-hint);
     font-size: 13px;
@@ -64,39 +80,46 @@
     letter-spacing: 0.01em;
   }
 
-  .totals ul {
+  .section {
+    margin: 18px 0 10px;
+  }
+
+  .hero {
     margin: 0;
+    font-size: 36px;
+    font-weight: 720;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+  }
+
+  .totals ul {
+    margin: 10px 0 0;
     padding: 0;
     list-style: none;
   }
 
   .totals li {
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 1.2;
+    color: var(--app-hint);
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.4;
   }
 
-  .totals li + li {
-    margin-top: 4px;
-    font-size: 22px;
-    font-weight: 650;
-  }
-
-  .create {
-    display: block;
-    width: 100%;
-    margin: 0 0 12px;
-    border: 0;
-    border-radius: 14px;
-    padding: 12px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
+  .toolbar {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 8px;
   }
 
   .cards {
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  .notice {
+    margin: 0 0 12px;
+    color: var(--app-hint);
+    line-height: 1.45;
   }
 </style>

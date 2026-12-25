@@ -35,9 +35,12 @@ const solo: Bank = {
   ],
 };
 
+const onDone = vi.fn(async () => undefined);
+
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
+  onDone.mockClear();
 });
 
 describe("Transfer same currency", () => {
@@ -73,9 +76,28 @@ describe("Transfer same currency", () => {
     confirmButton(view.target, "Transfer").click();
 
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Transferred $10.00 from \"A\" to \"B\"");
+      expect(onDone).toHaveBeenCalled();
     });
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/v1/transfers"]);
+    unmount(view.instance);
+  });
+
+  it("shows the currency error when the API rejects the code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ code: "invalid_currency" }), { status: 400 })),
+    );
+    vi.stubGlobal("crypto", { randomUUID: () => "idem-bad-ccy" });
+    const view = renderTransfer([fromBank, toBank], fromBank.id);
+
+    await clickNamed(view.target, "B");
+    await fillAmount(view.target, "10");
+    confirmButton(view.target, "Transfer").click();
+
+    await vi.waitFor(() => {
+      expect(view.target.textContent).toContain("That is not a currency I can use.");
+    });
+    expect(view.target.textContent).not.toContain("Something went wrong. Try again.");
     unmount(view.instance);
   });
 
@@ -116,7 +138,7 @@ describe("Transfer same currency", () => {
       ),
     );
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Transferred $10.00 from \"A\" to \"B\"");
+      expect(onDone).toHaveBeenCalled();
     });
     unmount(view.instance);
   });
@@ -174,7 +196,7 @@ describe("Transfer FX", () => {
 
     confirmButton(view.target, "Confirm").click();
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Transferred $10.00 from \"A\" to \"B\" as 300.00 UAH");
+      expect(onDone).toHaveBeenCalled();
     });
     unmount(view.instance);
   });
@@ -196,9 +218,9 @@ describe("Transfer FX", () => {
     await vi.waitFor(() => {
       expect(view.target.textContent).toContain("Confirm?");
     });
-    confirmButton(view.target, "No").click();
+    confirmButton(view.target, "Cancel").click();
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Okay, I didn't transfer anything.");
+      expect(onDone).toHaveBeenCalled();
     });
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/v1/transfers/quote"]);
     unmount(view.instance);
@@ -243,13 +265,14 @@ describe("Transfer FX", () => {
     });
     confirmButton(view.target, "Confirm").click();
     await vi.waitFor(() => {
+      expect(view.target.textContent).toContain("The exchange rate changed. Check the new amounts.");
       expect(view.target.textContent).toContain("310.00 UAH");
       expect(view.target.textContent).toContain("1:31");
     });
     expect(view.target.textContent).not.toContain("Transferred");
     confirmButton(view.target, "Confirm").click();
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("as 310.00 UAH");
+      expect(onDone).toHaveBeenCalled();
     });
     unmount(view.instance);
   });
@@ -316,7 +339,7 @@ describe("Transfer FX", () => {
       ),
     );
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("as 300.00 UAH");
+      expect(onDone).toHaveBeenCalled();
     });
     unmount(view.instance);
   });
@@ -348,7 +371,7 @@ describe("Transfer gates", () => {
   it("points at add or create bank when one bank has one currency", async () => {
     const view = renderTransfer([fromBank]);
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Add a currency, or create another bank.");
+      expect(view.target.textContent).toContain("Add a currency, or create a bank.");
     });
     unmount(view.instance);
   });
@@ -390,7 +413,7 @@ function renderTransfer(
       lastCurrency: "USD",
       fromID,
       platform: testPlatform(),
-      onDone: async () => undefined,
+      onDone,
       onAdd: () => undefined,
       onCreate: () => undefined,
       onDirty: () => undefined,
@@ -401,9 +424,15 @@ function renderTransfer(
 
 async function clickNamed(target: HTMLElement, label: string) {
   await vi.waitFor(() => {
-    expect([...target.querySelectorAll("button")].some((item) => item.textContent === label)).toBe(true);
+    expect(
+      [...target.querySelectorAll("button")].some(
+        (item) => item.textContent === label || item.getAttribute("aria-label") === label,
+      ),
+    ).toBe(true);
   });
-  const button = [...target.querySelectorAll("button")].find((item) => item.textContent === label);
+  const button = [...target.querySelectorAll("button")].find(
+    (item) => item.textContent === label || item.getAttribute("aria-label") === label,
+  );
   button?.click();
 }
 

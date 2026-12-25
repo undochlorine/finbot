@@ -49,10 +49,14 @@ describe("normalizeCurrencyInput", () => {
     expect(normalizeCurrencyInput("usdt")).toBe("USDT");
   });
 
-  it("rejects symbols, names, and other crypto", () => {
+  it("accepts a ParseISO-only code so the API stays the authority", () => {
+    expect(normalizeCurrencyInput("xxx")).toBe("XXX");
+    expect(normalizeCurrencyInput("CNH")).toBe("CNH");
+  });
+
+  it("rejects symbols and names", () => {
     expect(normalizeCurrencyInput("$")).toBe("");
     expect(normalizeCurrencyInput("dollar")).toBe("");
-    expect(normalizeCurrencyInput("BTC")).toBe("");
     expect(normalizeCurrencyInput("")).toBe("");
   });
 });

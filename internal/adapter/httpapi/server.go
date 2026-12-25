@@ -3,6 +3,8 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"finbot/internal/domain"
+	"finbot/internal/text"
 	"finbot/internal/webui"
 )
 
@@ -23,12 +26,12 @@ const (
 	idempotencyHeader   = "Idempotency-Key"
 	idempotencyPrefix   = "idempotency:"
 	maxBodyBytes        = 1 << 20
-	pendingPayload      = `{"pending":true}`
 	feedbackUnavailable = "feedback_unavailable"
 	invalidRequest      = "invalid_request"
 	unauthorized        = "unauthorized"
 	idempotencyRequired = "idempotency_key_required"
 	idempotencyBusy     = "idempotency_in_progress"
+	idempotencyConflict = "idempotency_key_conflict"
 	assetCacheControl   = "public, max-age=31536000, immutable"
 )
 
@@ -61,9 +64,10 @@ type ctxKey int
 const userKey ctxKey = 1
 
 type storedResponse struct {
-	Pending bool   `json:"pending,omitempty"`
-	Status  int    `json:"status,omitempty"`
-	Body    []byte `json:"body,omitempty"`
+	Pending     bool   `json:"pending,omitempty"`
+	RequestHash string `json:"request_hash,omitempty"`
+	Status      int    `json:"status,omitempty"`
+	Body        []byte `json:"body,omitempty"`
 }
 
 func New(opts Options) (*Server, error) {
@@ -225,18 +229,38 @@ func (s *Server) mutate(next http.Handler) http.Handler {
 		}
 		user := currentUser(r)
 		storeKey := idempotencyPrefix + strconv.FormatInt(int64(user.ID), 10) + ":" + key
-		if replayed, done := s.replay(w, r, storeKey); done || replayed {
+		rawBody, err := io.ReadAll(io.LimitReader(r.Body, maxBodyBytes+1))
+		if err != nil {
+			writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
+			return
+		}
+		if len(rawBody) > maxBodyBytes {
+			writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
+			return
+		}
+		if cerr := r.Body.Close(); cerr != nil {
+			slog.Error("close body", slog.Any("err", cerr))
+		}
+		r.Body = io.NopCloser(bytes.NewReader(rawBody))
+		reqHash := requestFingerprint(r.Method, r.URL.Path, rawBody)
+		if replayed, done := s.replay(w, r, storeKey, reqHash); done || replayed {
 			return
 		}
 
-		claimed, err := s.cache.SetNX(r.Context(), storeKey, []byte(pendingPayload), s.idempotencyTTL)
+		pending, err := json.Marshal(storedResponse{Pending: true, RequestHash: reqHash})
+		if err != nil {
+			slog.Error("idempotency pending", slog.Any("err", err))
+			writeAPIError(w, apiError{Status: http.StatusInternalServerError, Code: "internal"})
+			return
+		}
+		claimed, err := s.cache.SetNX(r.Context(), storeKey, pending, s.idempotencyTTL)
 		if err != nil {
 			slog.Error("idempotency setnx", slog.Any("err", err))
 			writeAPIError(w, apiError{Status: http.StatusInternalServerError, Code: "internal"})
 			return
 		}
 		if !claimed {
-			if replayed, done := s.replay(w, r, storeKey); done || replayed {
+			if replayed, done := s.replay(w, r, storeKey, reqHash); done || replayed {
 				return
 			}
 			writeAPIError(w, apiError{Status: http.StatusConflict, Code: idempotencyBusy})
@@ -246,7 +270,7 @@ func (s *Server) mutate(next http.Handler) http.Handler {
 		rec := &captureWriter{header: make(http.Header), status: http.StatusOK}
 		next.ServeHTTP(rec, r)
 		body := rec.body.Bytes()
-		stored, err := json.Marshal(storedResponse{Status: rec.status, Body: body})
+		stored, err := json.Marshal(storedResponse{RequestHash: reqHash, Status: rec.status, Body: body})
 		if err != nil {
 			slog.Error("idempotency encode", slog.Any("err", err))
 		} else if err := s.cache.Set(r.Context(), storeKey, stored, s.idempotencyTTL); err != nil {
@@ -258,7 +282,7 @@ func (s *Server) mutate(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) replay(w http.ResponseWriter, r *http.Request, storeKey string) (bool, bool) {
+func (s *Server) replay(w http.ResponseWriter, r *http.Request, storeKey, reqHash string) (bool, bool) {
 	raw, ok, err := s.cache.Get(r.Context(), storeKey)
 	if err != nil {
 		slog.Error("idempotency get", slog.Any("err", err))
@@ -272,13 +296,23 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request, storeKey string)
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return false, false
 	}
+	if stored.RequestHash != "" && stored.RequestHash != reqHash {
+		writeAPIError(w, apiError{Status: http.StatusConflict, Code: idempotencyConflict})
+		return true, true
+	}
 	if stored.Pending || stored.Status == 0 {
-		return true, false
+		writeAPIError(w, apiError{Status: http.StatusConflict, Code: idempotencyBusy})
+		return true, true
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(stored.Status)
 	writeBytes(w, stored.Body)
 	return true, true
+}
+
+func requestFingerprint(method, path string, body []byte) string {
+	sum := sha256.Sum256([]byte(method + "\n" + path + "\n" + string(body)))
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -371,24 +405,19 @@ func (s *Server) handlePatchBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := currentUser(r).ID
-	bank, err := s.svc.Get(r.Context(), userID, id)
+	if body.Name == nil && body.IncludeInTotal == nil {
+		bank, err := s.svc.Get(r.Context(), userID, id)
+		if err != nil {
+			writeMappedError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, bankJSON(bank))
+		return
+	}
+	bank, err := s.svc.UpdateBank(r.Context(), userID, id, body.Name, body.IncludeInTotal)
 	if err != nil {
 		writeMappedError(w, err)
 		return
-	}
-	if body.Name != nil {
-		bank, err = s.svc.Rename(r.Context(), userID, id, *body.Name)
-		if err != nil {
-			writeMappedError(w, err)
-			return
-		}
-	}
-	if body.IncludeInTotal != nil && bank.IncludeInTotal != *body.IncludeInTotal {
-		bank, err = s.svc.Toggle(r.Context(), userID, id)
-		if err != nil {
-			writeMappedError(w, err)
-			return
-		}
 	}
 	writeJSON(w, http.StatusOK, bankJSON(bank))
 }
@@ -444,12 +473,22 @@ func (s *Server) handleQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := currentUser(r).ID
-	if _, err := s.svc.Get(r.Context(), userID, body.FromBankID); err != nil {
+	from, err := s.svc.Get(r.Context(), userID, body.FromBankID)
+	if err != nil {
 		writeMappedError(w, err)
 		return
 	}
 	if _, err := s.svc.Get(r.Context(), userID, body.ToBankID); err != nil {
 		writeMappedError(w, err)
+		return
+	}
+	source, err := domain.ParseCurrency(body.FromCurrency)
+	if err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	if _, ok := from.Amount(source); !ok {
+		writeMappedError(w, domain.ErrCurrencyNotInBank)
 		return
 	}
 	dest, label, err := s.svc.Convert(r.Context(), body.FromCurrency, body.ToCurrency, body.AmountCents)
@@ -630,8 +669,8 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	text := strings.TrimSpace(body.Body)
-	if text == "" {
+	bodyText := strings.TrimSpace(body.Body)
+	if bodyText == "" {
 		writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
 		return
 	}
@@ -640,10 +679,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := currentUser(r)
-	msg := fmt.Sprintf("Feedback from %d:\n\n%s", user.ID, text)
-	if user.Username != "" {
-		msg = fmt.Sprintf("Feedback from %d (@%s):\n\n%s", user.ID, user.Username, text)
-	}
+	msg := text.FeedbackForward(int64(user.ID), user.Username, bodyText)
 	if err := s.notify.Notify(r.Context(), s.adminID, msg); err != nil {
 		slog.Error("feedback", slog.Any("err", err))
 		writeAPIError(w, apiError{Status: http.StatusInternalServerError, Code: "internal"})
@@ -674,6 +710,10 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dest any) bool {
 	dec := json.NewDecoder(io.LimitReader(r.Body, maxBodyBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dest); err != nil {
+		writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
+		return false
+	}
+	if dec.More() {
 		writeAPIError(w, apiError{Status: http.StatusBadRequest, Code: invalidRequest})
 		return false
 	}

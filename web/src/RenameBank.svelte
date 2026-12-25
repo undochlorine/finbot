@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { ApiError, patchBank, type Bank } from "./lib/api";
   import { nameTaken, trimBankName } from "./lib/banks";
+  import { SubmitKey, submitFingerprint } from "./lib/idempotency";
   import { t } from "./lib/i18n";
   import type { Locale } from "./lib/locale";
   import type { Platform } from "./lib/platform";
@@ -20,13 +21,14 @@
     bank: Bank;
     banks: { id: number; name: string }[];
     platform: Platform;
-    onRenamed: () => Promise<void>;
+    onRenamed: (notice: string) => Promise<void>;
     onDirty: (dirty: boolean) => void;
   } = $props();
 
   let name = $state(untrack(() => bank.name));
   let error = $state("");
   let saving = $state(false);
+  const submitKey = new SubmitKey();
 
   const dirty = $derived(trimBankName(name) !== bank.name);
   const nativeMain = $derived(platform.nativeMainButton());
@@ -50,7 +52,7 @@
     }
     const next = trimBankName(name);
     if (next === "") {
-      error = t(locale, "bank.invalid_name");
+      error = t(locale, "bank.name_empty");
       return;
     }
     if (nameTaken(banks, next, bank.id)) {
@@ -60,16 +62,17 @@
     saving = true;
     error = "";
     try {
-      await patchBank(initData, bank.id, { name: next });
+      await patchBank(initData, bank.id, { name: next }, submitKey.take(submitFingerprint({ name: next })));
+      submitKey.succeed();
       platform.haptic("medium");
-      await onRenamed();
+      await onRenamed(t(locale, "bank.renamed", { from: bank.name, to: next }));
     } catch (err) {
       if (err instanceof ApiError && err.code === "bank_name_taken") {
         error = t(locale, "bank.name_taken", { name: next });
         return;
       }
       if (err instanceof ApiError && err.code === "invalid_bank_name") {
-        error = t(locale, "bank.invalid_name");
+        error = t(locale, "bank.name_empty");
         return;
       }
       error = t(locale, "common.error");
@@ -80,22 +83,30 @@
 </script>
 
 <section class="form">
-  <p>{t(locale, "bank.ask_rename", { name: bank.name })}</p>
+  <p>{t(locale, "bank.rename_ask", { name: bank.name })}</p>
   <input
+    class="ui-field"
     bind:value={name}
+    aria-label={t(locale, "bank.rename_ask")}
     autocomplete="off"
     autocapitalize="words"
+    oninput={() => {
+      error = "";
+    }}
     onkeydown={(event) => {
       if (event.key === "Enter") {
         void save();
       }
     }}
   />
+  {#if saving}
+    <p class="hint">{t(locale, "common.saving")}</p>
+  {/if}
   {#if error !== ""}
     <p class="error">{error}</p>
   {/if}
   {#if !nativeMain}
-    <button class="choice" type="button" disabled={saving} onclick={() => save()}>
+    <button class="ui-primary" type="button" disabled={saving} onclick={() => save()}>
       {t(locale, "bank.save")}
     </button>
   {/if}
@@ -113,26 +124,12 @@
     line-height: 1.45;
   }
 
+  .hint {
+    color: var(--app-hint);
+  }
+
   .error {
     color: var(--app-destructive);
   }
 
-  input {
-    width: 100%;
-    border: 1px solid var(--app-line);
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-section);
-    color: var(--app-text);
-    font: inherit;
-  }
-
-  .choice {
-    border: 0;
-    border-radius: 14px;
-    padding: 14px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
-  }
 </style>

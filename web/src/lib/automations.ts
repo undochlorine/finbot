@@ -31,6 +31,10 @@ export function skipAutomationSpendCurrency(
   return null;
 }
 
+export function automationBroken(automation: Automation, banks: Bank[]): boolean {
+  return automation.steps.some((step) => banks.every((bank) => bank.id !== step.bank_id));
+}
+
 export function recipeLines(automation: Automation, banks: Bank[], locale: string): string[] {
   return automation.steps.map((step) => recipeLine(step, banks, locale));
 }
@@ -59,7 +63,7 @@ export function confirmLines(lines: PreviewLine[], locale: string): string[] {
         return t(locale, "automation.confirm_spend", { name: bankName, balance, amount });
       case "fill":
         if (line.missing_bank || line.shortfall_cents === undefined) {
-          return t(locale, "automation.fill_line", { name: bankName, amount });
+          return t(locale, "automation.line_fill", { name: bankName, amount });
         }
         return t(locale, "automation.confirm_fill", {
           name: bankName,
@@ -102,10 +106,10 @@ function formatRecipeLine(
   const amount = formatMoney(amountCents, currency);
   switch (kind) {
     case "spend":
-      return t(locale, "automation.spend_line", { name: bankName, amount });
+      return t(locale, "automation.line_spend", { name: bankName, amount });
     case "fill":
-      return t(locale, "automation.fill_line", { name: bankName, amount });
+      return t(locale, "automation.line_fill", { name: bankName, amount });
     default:
-      return t(locale, "automation.add_line", { name: bankName, amount });
+      return t(locale, "automation.line_add", { name: bankName, amount });
   }
 }

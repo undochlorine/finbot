@@ -40,9 +40,12 @@ const preview = {
   ],
 };
 
+const onDone = vi.fn(async () => undefined);
+
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
+  onDone.mockClear();
 });
 
 describe("AutomationRun", () => {
@@ -92,10 +95,9 @@ describe("AutomationRun", () => {
     });
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/v1/automations/4/preview"]);
 
-    clickNamed(view.target, "Yes");
+    clickNamed(view.target, "Confirm");
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain('Ran "Salary".');
-      expect(view.target.textContent).toContain("Travelling $240.00 -> $490.00");
+      expect(onDone).toHaveBeenCalled();
     });
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
       "/v1/automations/4/preview",
@@ -116,9 +118,9 @@ describe("AutomationRun", () => {
     await vi.waitFor(() => {
       expect(view.target.textContent).toContain('Run "Salary"?');
     });
-    clickNamed(view.target, "No");
+    clickNamed(view.target, "Cancel");
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Okay, I didn't run anything.");
+      expect(onDone).toHaveBeenCalled();
     });
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/v1/automations/4/preview"]);
     unmount(view.instance);
@@ -161,7 +163,7 @@ describe("AutomationRun", () => {
     await vi.waitFor(() => {
       expect(view.target.textContent).toContain('Run "Salary"?');
     });
-    clickNamed(view.target, "Yes");
+    clickNamed(view.target, "Confirm");
     await vi.waitFor(() => {
       expect(view.target.textContent).toContain('"Travelling" has no PLN.');
     });
@@ -204,18 +206,18 @@ describe("AutomationRun", () => {
     await vi.waitFor(() => {
       expect(view.target.textContent).toContain('Run "Salary"?');
     });
-    clickNamed(view.target, "Yes");
+    clickNamed(view.target, "Confirm");
     await vi.waitFor(() => {
       expect(fetchMock.mock.calls.filter((call) => call[0] === "/v1/automations/4/run")).toHaveLength(1);
     });
-    clickNamed(view.target, "Yes");
+    clickNamed(view.target, "Confirm");
     expect(view.instance.back()).toBe(true);
     expect(fetchMock.mock.calls.filter((call) => call[0] === "/v1/automations/4/run")).toHaveLength(1);
     release?.(
       new Response(JSON.stringify({ automation: salary, results: [] }), { status: 200 }),
     );
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain('Ran "Salary".');
+      expect(onDone).toHaveBeenCalled();
     });
     unmount(view.instance);
   });
@@ -288,9 +290,15 @@ function renderRun(automation: Automation = salary): { target: HTMLElement; inst
           include_in_total: true,
           balances: [{ currency: "USD", amount_cents: 24000 }],
         },
+        {
+          id: 2,
+          name: "Unplanned",
+          include_in_total: true,
+          balances: [{ currency: "USD", amount_cents: 0 }],
+        },
       ],
       platform: testPlatform(),
-      onDone: async () => undefined,
+      onDone,
       onDirty: () => undefined,
     },
   });

@@ -6,35 +6,33 @@
 </script>
 
 <div class="empty">
+  <h2>{t(locale, "banks.empty_title")}</h2>
   <p>{t(locale, "banks.empty")}</p>
-  <button class="next" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
+  <button class="ui-primary" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
 </div>
 
 <style>
   .empty {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 22px 18px;
+    gap: 10px;
+    padding: 28px 18px 22px;
     background: var(--app-section);
     border: 1px solid var(--app-line);
     border-radius: var(--app-radius);
     box-shadow: var(--app-shadow);
   }
 
-  p {
+  h2 {
     margin: 0;
-    color: var(--app-hint);
-    line-height: 1.45;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
   }
 
-  .next {
-    align-self: flex-start;
-    border: 0;
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
+  p {
+    margin: 0 0 8px;
+    color: var(--app-hint);
+    line-height: 1.45;
   }
 </style>

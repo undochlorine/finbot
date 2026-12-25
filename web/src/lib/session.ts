@@ -35,8 +35,13 @@ export async function boot(platform: Platform, dev: boolean): Promise<Session> {
   }
 }
 
-export async function chooseLocale(initData: string, locale: Locale, startParam: string): Promise<Session> {
-  await patchLocale(initData, locale);
+export async function chooseLocale(
+  initData: string,
+  locale: Locale,
+  startParam: string,
+  idempotencyKey: string,
+): Promise<Session> {
+  await patchLocale(initData, locale, idempotencyKey);
   const me = await getMe(initData);
   if (!knownLocale(me.locale)) {
     return { kind: "language", initData };

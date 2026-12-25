@@ -73,15 +73,58 @@ describe("MoneyOp amount form", () => {
       }),
     );
     await vi.waitFor(() => {
-      expect(view.target.textContent).toContain("Spent");
+      expect(onDone).toHaveBeenCalled();
     });
+    unmount(view.instance);
+  });
+
+  it("reuses the same Idempotency-Key when the same submit is retried", async () => {
+    const keys: string[] = [];
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      keys.push(headers["Idempotency-Key"]);
+      if (keys.length === 1) {
+        return new Response(JSON.stringify({ code: "internal" }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ ...bank, balances: [{ currency: "USD", amount_cents: 900 }] }), {
+        status: 200,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    let n = 0;
+    vi.stubGlobal("crypto", {
+      randomUUID: () => {
+        n += 1;
+        return `idem-retry-${n}`;
+      },
+    });
+    const view = renderSpend();
+
+    await vi.waitFor(() => {
+      expect(amountInput(view.target)).not.toBeNull();
+    });
+    const input = amountInput(view.target);
+    input.value = "1.00";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    confirmButton(view.target).click();
+    await vi.waitFor(() => {
+      expect(view.target.textContent).toContain("Something went wrong");
+    });
+    confirmButton(view.target).click();
+    await vi.waitFor(() => {
+      expect(onDone).toHaveBeenCalled();
+    });
+    expect(keys).toEqual(["idem-retry-1", "idem-retry-1"]);
     unmount(view.instance);
   });
 });
 
+const onDone = vi.fn(async () => undefined);
+
 function renderSpend(): { target: HTMLElement; instance: ReturnType<typeof mount> } {
   const target = document.createElement("div");
   document.body.appendChild(target);
+  onDone.mockClear();
   const instance = mount(MoneyOp, {
     target,
     props: {
@@ -91,7 +134,7 @@ function renderSpend(): { target: HTMLElement; instance: ReturnType<typeof mount
       lastCurrency: "USD",
       flow: "spend",
       platform: testPlatform(),
-      onDone: async () => undefined,
+      onDone,
       onDirty: () => undefined,
     },
   });

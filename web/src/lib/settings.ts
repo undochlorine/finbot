@@ -5,7 +5,7 @@ export function planLine(me: Me, locale: string): string {
   const date = me.trial_ends_at.slice(0, 10);
   switch (me.plan) {
     case "paid":
-      return t(locale, "settings.plan_paid");
+      return t(locale, "settings.plan_full");
     case "free":
       return t(locale, "settings.plan_free");
     default:

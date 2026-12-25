@@ -68,13 +68,16 @@ describe("createAutomation", () => {
       return new Response(JSON.stringify(salary), { status: 201 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-create" });
 
     await expect(
-      createAutomation("signed", {
-        name: "Salary",
-        steps: [{ kind: "add", bank_id: 1, currency: "USD", amount_cents: 25000 }],
-      }),
+      createAutomation(
+        "signed",
+        {
+          name: "Salary",
+          steps: [{ kind: "add", bank_id: 1, currency: "USD", amount_cents: 25000 }],
+        },
+        "idem-create",
+      ),
     ).resolves.toEqual(salary);
   });
 });
@@ -93,10 +96,14 @@ describe("resetAutomation", () => {
       return new Response(JSON.stringify(salary), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-reset" });
 
     await expect(
-      resetAutomation("signed", 4, [{ kind: "spend", bank_id: 1, currency: "USD", amount_cents: 2000 }]),
+      resetAutomation(
+        "signed",
+        4,
+        [{ kind: "spend", bank_id: 1, currency: "USD", amount_cents: 2000 }],
+        "idem-reset",
+      ),
     ).resolves.toEqual(salary);
   });
 });
@@ -110,9 +117,8 @@ describe("deleteAutomation", () => {
       return new Response(null, { status: 204 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-del" });
 
-    await expect(deleteAutomation("signed", 4)).resolves.toBeUndefined();
+    await expect(deleteAutomation("signed", 4, "idem-del")).resolves.toBeUndefined();
   });
 });
 
@@ -168,8 +174,7 @@ describe("runAutomation", () => {
       return new Response(JSON.stringify(result), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("crypto", { randomUUID: () => "idem-run" });
 
-    await expect(runAutomation("signed", 4)).resolves.toEqual(result);
+    await expect(runAutomation("signed", 4, "idem-run")).resolves.toEqual(result);
   });
 });

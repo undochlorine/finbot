@@ -50,7 +50,6 @@ type TelegramWebApp = {
   close: () => void;
   initData: string;
   platform?: string;
-  initDataUnsafe?: { start_param?: string };
   colorScheme?: "light" | "dark";
   themeParams?: Record<string, string>;
   viewportStableHeight?: number;
@@ -115,12 +114,14 @@ function telegramPlatform(webApp: TelegramWebApp): Platform {
       return webApp.initData ?? "";
     },
     startParam() {
-      return webApp.initDataUnsafe?.start_param ?? "";
+      return startParamFromInitData(webApp.initData ?? "");
     },
     theme() {
-      return emptyTheme("dark");
+      return themeFromParams(webApp.themeParams);
     },
-    onThemeChange() {},
+    onThemeChange(handler) {
+      webApp.onEvent("themeChanged", handler);
+    },
     viewportStableHeight() {
       return webApp.viewportStableHeight ?? window.innerHeight;
     },
@@ -288,6 +289,29 @@ function emptyTheme(colorScheme: "dark"): Theme {
     subtitle: "",
     destructive: "",
   };
+}
+
+function themeFromParams(params: Record<string, string> | undefined): Theme {
+  const theme = emptyTheme("dark");
+  if (params === undefined) {
+    return theme;
+  }
+  theme.bg = params.bg_color ?? "";
+  theme.text = params.text_color ?? "";
+  theme.hint = params.hint_color ?? "";
+  theme.link = params.link_color ?? "";
+  theme.button = params.button_color ?? "";
+  theme.buttonText = params.button_text_color ?? "";
+  theme.secondary = params.secondary_bg_color ?? "";
+  theme.header = params.header_bg_color ?? "";
+  theme.section = params.section_bg_color ?? "";
+  theme.subtitle = params.subtitle_text_color ?? "";
+  theme.destructive = params.destructive_text_color ?? "";
+  return theme;
+}
+
+function startParamFromInitData(initData: string): string {
+  return new URLSearchParams(initData).get("start_param") ?? "";
 }
 
 function setThemeVar(root: HTMLElement, name: string, value: string): void {

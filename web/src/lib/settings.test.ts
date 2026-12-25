@@ -26,7 +26,7 @@ describe("planLine", () => {
     {
       name: "paid shows full access",
       me: { ...trial, plan: "paid" },
-      want: "Paid. Full access.",
+      want: "Full access.",
     },
   ])("$name", ({ me, want }) => {
     expect(planLine(me, "en")).toBe(want);

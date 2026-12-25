@@ -11,20 +11,27 @@
     onCreate,
     onOpen,
     onTransfer,
+    notice = "",
   }: {
     locale: Locale;
     banks: Bank[];
     onCreate: () => void;
     onOpen: (id: number) => void;
     onTransfer: () => void;
+    notice?: string;
   } = $props();
 </script>
 
+{#if notice !== ""}
+  <p class="notice">{notice}</p>
+{/if}
 {#if banks.length === 0}
   <EmptyBanks {locale} {onCreate} />
 {:else}
-  <button class="create" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
-  <button class="create" type="button" onclick={onTransfer}>{t(locale, "bank.transfer")}</button>
+  <div class="toolbar">
+    <button class="ui-primary" type="button" onclick={onCreate}>{t(locale, "banks.create")}</button>
+    <button class="ui-secondary" type="button" onclick={onTransfer}>{t(locale, "bank.transfer")}</button>
+  </div>
   <div class="cards">
     {#each banks as bank (bank.id)}
       <BankCard {bank} {locale} onOpen={() => onOpen(bank.id)} />
@@ -33,21 +40,22 @@
 {/if}
 
 <style>
-  .create {
-    display: block;
-    width: 100%;
-    margin: 0 0 12px;
-    border: 0;
-    border-radius: 14px;
-    padding: 12px 16px;
-    background: var(--app-button);
-    color: var(--app-button-text);
-    font-weight: 650;
+  .toolbar {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 8px;
+    margin: 0 0 14px;
   }
 
   .cards {
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  .notice {
+    margin: 0 0 12px;
+    color: var(--app-hint);
+    line-height: 1.45;
   }
 </style>
