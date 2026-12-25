@@ -1,55 +1,71 @@
 en:
-📁 Payday used to mean typing the same moves again
+🚀 Major update — a whole new way to manage your money!
 
-Salary landed, and the split lived in your head. /add Travelling 250. /add Gifts 100. /add Condo 1160. Then check Unplanned and Personal and top them up by hand. Miss one bank, or type the wrong amount, and the month starts crooked.
+What used to be a simple text-based chat experience is now a fully-fledged Telegram Mini App — with a fresh, modern design and a much smoother way to keep your finances under control.
 
-Save that split once as Salary.
+✨ What's new?
+- 📊 A clean Home screen with totals and every bank.
+- 💸 Add, spend, set, and transfer from the bank card.
+- 📁 Automations you can run with a tap.
+- 🎨 A sleek dark design that makes managing money actually enjoyable.
+- 💬 Chat commands still work if you prefer them.
 
-/newautomation Salary
-Add $250 to Travelling, $100 to Gifts, $1160 to Condo. Fill Unplanned to $500 and Personal to $900. Finish. Banks stay as they are.
+No more digging through chat messages. Open the app from the menu button, or from /start and /help, get the full picture, and stay on top of your money.
 
-When the money arrives: /automations → Salary → Run. You see the recipe, tap Yes, and the banks move together. Unplanned and Personal only get what they still need to reach the cap. If a bank is already there, it stays.
+Your finances, now just a tap away.
 
-/resetautomation when the split changes. /deleteautomation when you no longer want the recipe.
+👉 Give it a try and let us know what you think!
 
 ru:
-📁 Раньше в день зарплаты приходилось снова набирать те же шаги
+🚀 Крупное обновление — совсем новый способ вести деньги!
 
-Зарплата пришла, а раскладка жила в голове. /add Travelling 250. /add Gifts 100. /add Condo 1160. Потом проверить Unplanned и Personal и докинуть вручную. Пропустить банк или ошибиться в сумме — и месяц начинается криво.
+Раньше всё жило в текстовом чате. Теперь это полноценное Telegram Mini App — со свежим современным дизайном и гораздо более удобным способом держать финансы под контролем.
 
-Сохраните эту раскладку один раз как Salary.
+✨ Что нового?
+- 📊 Чистый экран «Главная»: итоги и все банки.
+- 💸 Пополнение, трата, установка баланса и перевод прямо с карточки банка.
+- 📁 Автоматизации, которые можно запустить одним нажатием.
+- 🎨 Тёмный аккуратный дизайн, с которым вести деньги приятнее.
+- 💬 Команды в чате по-прежнему работают, если вам так удобнее.
 
-/newautomation Salary
-Добавьте $250 в Travelling, $100 в Gifts, $1160 в Condo. Пополните Unplanned до $500 и Personal до $900. Готово. Банки пока не меняются.
+Больше не нужно копаться в сообщениях. Откройте приложение кнопкой меню или из /start и /help — и сразу увидите полную картину.
 
-Когда деньги пришли: /automations → Salary → Запустить. Бот показывает рецепт, вы жмёте «Да», и банки меняются вместе. Unplanned и Personal получают только то, чего не хватает до лимита. Если банк уже на месте, он остаётся как есть.
+Ваши финансы — теперь в одно касание.
 
-/resetautomation — когда раскладка изменилась. /deleteautomation — когда рецепт больше не нужен.
+👉 Попробуйте и напишите, как вам!
 
 uk:
-📁 Раніше в день зарплати доводилося знову набирати ті самі кроки
+🚀 Велике оновлення — зовсім новий спосіб вести гроші!
 
-Зарплата прийшла, а розкладка жила в голові. /add Travelling 250. /add Gifts 100. /add Condo 1160. Потім перевірити Unplanned і Personal і докинути вручну. Пропустити банк або помилитися в сумі — і місяць починається криво.
+Раніше все жило в текстовому чаті. Тепер це повноцінний Telegram Mini App — зі свіжим сучасним дизайном і значно зручнішим способом тримати фінанси під контролем.
 
-Збережіть цю розкладку один раз як Salary.
+✨ Що нового?
+- 📊 Чистий екран «Головна»: підсумки й усі банки.
+- 💸 Поповнення, витрата, встановлення балансу й переказ просто з картки банку.
+- 📁 Автоматизації, які можна запустити одним дотиком.
+- 🎨 Темний охайний дизайн, з яким вести гроші приємніше.
+- 💬 Команди в чаті й далі працюють, якщо вам так зручніше.
 
-/newautomation Salary
-Додайте $250 до Travelling, $100 до Gifts, $1160 до Condo. Поповніть Unplanned до $500 і Personal до $900. Готово. Банки поки не змінюються.
+Більше не треба копирсатися в повідомленнях. Відкрийте застосунок кнопкою меню або з /start і /help — і одразу побачите повну картину.
 
-Коли гроші прийшли: /automations → Salary → Запустити. Бот показує рецепт, ви тиснете «Так», і банки змінюються разом. Unplanned і Personal отримують лише те, чого бракує до ліміту. Якщо банк уже на місці, він лишається як є.
+Ваші фінанси — тепер в один дотик.
 
-/resetautomation — коли розкладка змінилася. /deleteautomation — коли рецепт більше не потрібен.
+👉 Спробуйте й напишіть, як вам!
 
 md:
-📁 Ынаинте, ын зиуа де салариу, требуя сэ скрий дин ноу ачеляшь мишкэрь
+🚀 Актуализаре маре — ун мод ку тотул ноу де а-ць цине баний!
 
-Салариул а венит, яр ымпэрциря трэя ын кап. /add Travelling 250. /add Gifts 100. /add Condo 1160. Апой верификай Unplanned ши Personal ши комплектай де мынэ. Сэ сэрь о банкэ сау сэ грешешть сума — ши луна ынчепе стрымб.
+Че ера ынаинте доар ун чат ку текст есте акум ун Telegram Mini App ынтрег — ку ун дизайн проаспэт, модерн, ши ун мод мулт май ушор де а цине финанцеле суб контрол.
 
-Салвязэ ачастэ ымпэрцире о датэ ка Salary.
+✨ Че е ноу?
+- 📊 Ун екран «Акасэ» курат: тоталуриле ши тоате бэнчиле.
+- 💸 Адаугэ, келтуе, сетязэ ши трансферэ директ де пе карта бэнчий.
+- 📁 Аутоматизэрь пе каре ле поць порни динтр-о апэсаре.
+- 🎨 Ун дизайн ынтунекат, ынгрижит, ку каре е май плэкут сэ-ць ций баний.
+- 💬 Комензиле дин чат мерг ын континуаре, дакэ префери аша.
 
-/newautomation Salary
-Адаугэ $250 ла Travelling, $100 ла Gifts, $1160 ла Condo. Комплектязэ Unplanned пынэ ла $500 ши Personal пынэ ла $900. Гата. Бэнчиле ынкэ ну се скимбэ.
+Ну май требуе сэ кауць прин месаже. Дескиде апликация дин бутонул де мениу, сау дин /start ши /help, ши везь имажиня комплетэ.
 
-Кынд ау венит баний: /automations → Salary → Порнеште. Везь рецета, апець «Да», ши бэнчиле се мишкэ ымпреунэ. Unplanned ши Personal примеск доар кыт ле липсеште пынэ ла лимит. Дакэ банка есте дежа аколо, рэмыне кум есте.
+Финанцеле тале — акум динтр-о апэсаре.
 
-/resetautomation кынд ымпэрциря се скимбэ. /deleteautomation кынд ну май врей рецета.
+👉 Ынчаркэ ши спуне-не че крезь!
